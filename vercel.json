@@ -5,7 +5,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "client/dist",
   "regions": [
-    "bom1"
+    "fra1"
   ],
   "functions": {
     "api/index.js": {
