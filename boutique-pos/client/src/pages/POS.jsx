@@ -1,0 +1,331 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { computeBill } from '@shared/gst.js';
+import { api } from '../lib/api.js';
+import { useAuth } from '../lib/auth.jsx';
+import { beep, fmtDateTime, inr, STATES, useStockStream } from '../lib/util.js';
+import VariantSearch from '../components/VariantSearch.jsx';
+import CustomerBox from '../components/CustomerBox.jsx';
+import PaymentModal from '../components/PaymentModal.jsx';
+import BillView from '../components/BillView.jsx';
+import { Badge, Empty, Field, Modal, useToast } from '../components/ui.jsx';
+
+let keySeq = 1;
+
+export default function POS() {
+  const { settings, isAdmin } = useAuth();
+  const toast = useToast();
+  const [lines, setLines] = useState([]);
+  const [sel, setSel] = useState(-1);
+  const [cartDiscount, setCartDiscount] = useState(null);
+  const [customer, setCustomer] = useState(null);
+  const [posOverride, setPosOverride] = useState('');
+  const [modal, setModal] = useState(null); // {type:'pay'|'disc'|'alt'|'holds'|'hold', idx}
+  const [doneId, setDoneId] = useState(null);
+  const scanRef = useRef();
+  const custRef = useRef();
+
+  const placeOfSupply = posOverride || customer?.state_code || settings.stateCode;
+  const interstate = placeOfSupply !== settings.stateCode;
+
+  const bill = useMemo(() => computeBill({ lines, cartDiscount, priceMode: settings.priceMode, interstate, settings }), [lines, cartDiscount, settings, interstate]);
+  const needsPin = !isAdmin && bill.maxDiscountPct > Number(settings.discountPinPct);
+
+  useStockStream((changes) => setLines((ls) => ls.map((l) => {
+    const c = changes.find((x) => x.variantId === l.variantId);
+    return c ? { ...l, stock: c.stock } : l;
+  })));
+
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
+  const addVariant = useCallback((v, qty = 1) => {
+    const ls = linesRef.current;
+    const i = ls.findIndex((l) => l.variantId === v.variantId && !l.discValue && !l.alteration);
+    const next = i >= 0 ? ls.map((l, j) => (j === i ? { ...l, qty: l.qty + qty } : l))
+      : [...ls, { key: keySeq++, variantId: v.variantId, productName: v.productName, sku: v.sku, barcode: v.barcode, size: v.size, color: v.color,
+          mrp: Number(v.mrp), unitPrice: Number(v.sellingPrice), qty, discType: 'PCT', discValue: 0, gstRule: v.gstRule, gstRate: Number(v.gstRate),
+          hsnCode: v.hsnCode, stock: v.stock, alteration: null }];
+    const idx = i >= 0 ? i : next.length - 1;
+    linesRef.current = next;
+    setLines(next);
+    setSel(idx);
+    if (next[idx].qty > next[idx].stock) { beep(false); toast(`Only ${next[idx].stock} of ${v.sku} in stock`, 'error'); }
+  }, [toast]);
+
+  const setQty = (i, q) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, qty: Math.max(1, q) } : l)));
+  const remove = (i) => { setLines((ls) => ls.filter((_, j) => j !== i)); setSel((s) => Math.min(s, lines.length - 2)); };
+  const clear = () => { setLines([]); setSel(-1); setCartDiscount(null); setCustomer(null); setPosOverride(''); };
+
+  const hold = async (label) => {
+    try {
+      await api.post('/holds', { label, customerId: customer?.id, cart: { lines, cartDiscount, customer, posOverride } });
+      toast('Bill parked'); clear(); setModal(null);
+    } catch (e) { toast(e.message, 'error'); }
+  };
+
+  const recall = async (h) => {
+    if (lines.length && !confirm('Replace the current cart with this parked bill?')) return;
+    await api.del('/holds/' + h.id);
+    setLines(h.cart.lines.map((l) => ({ ...l, key: keySeq++ })));
+    setCartDiscount(h.cart.cartDiscount || null);
+    setCustomer(h.cart.customer || null);
+    setPosOverride(h.cart.posOverride || '');
+    setSel(0); setModal(null);
+    toast('Parked bill resumed');
+  };
+
+  const pay = async ({ payments, adminPin }) => {
+    const r = await api.post('/sales', {
+      customerId: customer?.id, placeOfSupply, adminPin, payments, cartDiscount,
+      lines: lines.map((l) => ({ variantId: l.variantId, qty: l.qty, discType: l.discType, discValue: l.discValue, alteration: l.alteration })),
+    });
+    setModal(null); clear(); setDoneId(r.invoiceId);
+  };
+
+  // ---------------------------------------------------------------- keyboard shortcuts
+  useEffect(() => {
+    const onKey = (e) => {
+      if (document.querySelector('[data-modal]')) return;
+      const inScan = document.activeElement?.hasAttribute('data-scan-input');
+      const scanEmpty = !inScan || !document.activeElement.value;
+      const keys = {
+        F2: () => scanRef.current?.focus(),
+        F3: () => custRef.current?.focus(),
+        F6: () => lines.length && setModal({ type: 'hold' }),
+        F7: () => setModal({ type: 'holds' }),
+        F8: () => lines.length && setModal({ type: 'disc', idx: 'cart' }),
+        F9: () => lines.length && setModal({ type: 'pay' }),
+      };
+      if (keys[e.key]) { e.preventDefault(); keys[e.key](); return; }
+      if (!scanEmpty || sel < 0 || !lines[sel]) return;
+      if (e.key === '+' || e.key === '=') { e.preventDefault(); setQty(sel, lines[sel].qty + 1); }
+      else if (e.key === '-') { e.preventDefault(); setQty(sel, lines[sel].qty - 1); }
+      else if (e.key === 'Delete') { e.preventDefault(); remove(sel); }
+      else if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(0, s - 1)); }
+      else if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(lines.length - 1, s + 1)); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // Enter on the "bill saved" screen prints; Esc starts the next bill
+  useEffect(() => { if (!doneId) setTimeout(() => scanRef.current?.focus(), 50); }, [doneId]);
+
+  const items = bill.items;
+  return (
+    <div className="-m-4 grid h-[calc(100vh-3rem)] grid-cols-1 lg:-m-6 lg:h-screen lg:grid-cols-[1fr_360px]">
+      {/* ---------------------------------------------------------- cart */}
+      <section className="flex min-h-0 flex-col p-4">
+        <div className="mb-3 flex items-center gap-2">
+          <div className="flex-1"><VariantSearch ref={scanRef} onPick={addVariant} autoFocus big keepFocus placeholder="Scan garment tag or type name / SKU / design code…  (F2)" /></div>
+          <button className="btn-ghost" onClick={() => setModal({ type: 'holds' })}>Recall <span className="kbd">F7</span></button>
+        </div>
+        <div className="card min-h-0 flex-1 overflow-y-auto">
+          {!lines.length ? (
+            <Empty>
+              <div className="mb-2 text-4xl">🛍️</div>
+              Scan a tag to start the bill. Type <span className="kbd">3*</span> before a scan to add 3 pieces.
+            </Empty>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 z-10 border-b border-stone-200 bg-stone-50">
+                <tr><th className="th w-8">#</th><th className="th">Item</th><th className="th text-right">Price</th><th className="th text-center">Qty</th><th className="th text-right">Disc.</th><th className="th text-right">GST</th><th className="th text-right">Amount</th><th className="th w-20" /></tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {lines.map((l, i) => {
+                  const it = items[i];
+                  return (
+                    <tr key={l.key} onClick={() => setSel(i)} className={`cursor-pointer ${i === sel ? 'bg-brand-50' : 'hover:bg-stone-50'}`}>
+                      <td className="td text-stone-400">{i + 1}</td>
+                      <td className="td">
+                        <div className="font-medium text-stone-900">{l.productName}</div>
+                        <div className="text-xs text-stone-500">{[l.size, l.color].filter(Boolean).join(' · ')} · {l.sku}
+                          {l.qty > l.stock && <Badge color="red" className="ml-2">Stock {l.stock}</Badge>}
+                          {l.alteration && <Badge color="amber" className="ml-2">✂ Alteration</Badge>}
+                        </div>
+                      </td>
+                      <td className="td num text-right">{inr(l.unitPrice)}{l.mrp > l.unitPrice && <div className="text-[11px] text-stone-400 line-through">{inr(l.mrp)}</div>}</td>
+                      <td className="td">
+                        <div className="flex items-center justify-center gap-1">
+                          <button className="h-7 w-7 rounded-md bg-stone-100 hover:bg-stone-200" onClick={(e) => { e.stopPropagation(); setQty(i, l.qty - 1); }}>−</button>
+                          <input className="num w-10 rounded-md border border-stone-200 py-1 text-center" value={l.qty} onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => setQty(i, parseInt(e.target.value || '1', 10) || 1)} />
+                          <button className="h-7 w-7 rounded-md bg-stone-100 hover:bg-stone-200" onClick={(e) => { e.stopPropagation(); setQty(i, l.qty + 1); }}>+</button>
+                        </div>
+                      </td>
+                      <td className="td text-right">
+                        <button className="num rounded px-1.5 py-0.5 text-xs hover:bg-stone-200" onClick={(e) => { e.stopPropagation(); setModal({ type: 'disc', idx: i }); }}>
+                          {l.discValue ? (l.discType === 'PCT' ? `${l.discValue}%` : inr(l.discValue)) : <span className="text-stone-400">+ disc</span>}
+                        </button>
+                      </td>
+                      <td className="td num text-right text-xs">{it?.gstRate}%</td>
+                      <td className="td num text-right font-semibold">{inr(it?.lineTotal)}</td>
+                      <td className="td">
+                        <div className="flex justify-end gap-1">
+                          <button title="Alteration" className={`rounded p-1 hover:bg-stone-200 ${l.alteration ? 'text-amber-600' : 'text-stone-400'}`} onClick={(e) => { e.stopPropagation(); setModal({ type: 'alt', idx: i }); }}>✂</button>
+                          <button title="Remove (Del)" className="rounded p-1 text-stone-400 hover:bg-red-50 hover:text-red-600" onClick={(e) => { e.stopPropagation(); remove(i); }}>✕</button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </div>
+        <div className="mt-2 hidden flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500 lg:flex">
+          {[['F2', 'Scan'], ['F3', 'Customer'], ['F6', 'Hold'], ['F7', 'Recall'], ['F8', 'Bill discount'], ['F9', 'Pay'], ['+/−', 'Qty'], ['Del', 'Remove'], ['Alt ↑↓', 'Select line']].map(([k, l]) => <span key={k}><span className="kbd">{k}</span> {l}</span>)}
+        </div>
+      </section>
+
+      {/* ---------------------------------------------------------- side panel */}
+      <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto border-l border-stone-200 bg-white p-4">
+        <div>
+          <div className="label">Customer <span className="kbd">F3</span></div>
+          <CustomerBox ref={custRef} customer={customer} onChange={(c) => { setCustomer(c); setPosOverride(''); }} />
+        </div>
+        <Field label="Place of supply">
+          <select className="input" value={placeOfSupply} onChange={(e) => setPosOverride(e.target.value)}>
+            {Object.entries(STATES).map(([c, n]) => <option key={c} value={c}>{c} — {n}</option>)}
+          </select>
+          <span className="mt-1 block text-xs text-stone-500">{interstate ? 'Inter-state sale → IGST' : 'Intra-state sale → CGST + SGST'} · prices {settings.priceMode === 'INCLUSIVE' ? 'include' : 'exclude'} GST</span>
+        </Field>
+
+        <div className="space-y-1 rounded-xl bg-stone-50 p-3 text-sm">
+          <Row l={`Items (${lines.reduce((a, l) => a + l.qty, 0)} pcs)`} r={inr(bill.grossAmount)} />
+          {bill.discountTotal > 0 && <Row l="Discount" r={'− ' + inr(bill.discountTotal)} tone="text-emerald-700" />}
+          <Row l="Taxable value" r={inr(bill.taxableTotal)} />
+          {interstate ? <Row l="IGST" r={inr(bill.igstTotal)} /> : <><Row l="CGST" r={inr(bill.cgstTotal)} /><Row l="SGST" r={inr(bill.sgstTotal)} /></>}
+          {bill.roundOff !== 0 && <Row l="Round off" r={inr(bill.roundOff)} />}
+          <div className="flex items-baseline justify-between border-t border-stone-200 pt-2">
+            <span className="font-semibold">Total</span><span className="num text-3xl font-bold text-stone-900">{inr(bill.grandTotal)}</span>
+          </div>
+          {needsPin && <p className="text-xs text-amber-700">Discount {bill.maxDiscountPct}% is above {settings.discountPinPct}% — Admin PIN needed at payment.</p>}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2">
+          <button className="btn-ghost" disabled={!lines.length} onClick={() => setModal({ type: 'disc', idx: 'cart' })}>Bill discount <span className="kbd">F8</span></button>
+          <button className="btn-ghost" disabled={!lines.length} onClick={() => setModal({ type: 'hold' })}>Hold <span className="kbd">F6</span></button>
+          <button className="btn-ghost col-span-2 text-red-600" disabled={!lines.length} onClick={() => confirm('Clear this bill?') && clear()}>Clear bill</button>
+        </div>
+        <button className="btn-accent mt-auto py-4 text-lg" disabled={!lines.length || bill.grandTotal <= 0} onClick={() => setModal({ type: 'pay' })}>
+          Pay {inr(bill.grandTotal)} <span className="kbd">F9</span>
+        </button>
+      </aside>
+
+      {/* ---------------------------------------------------------- modals */}
+      {modal?.type === 'pay' && <PaymentModal due={bill.grandTotal} customer={customer} settings={settings} needsPin={needsPin} onSubmit={pay} onClose={() => setModal(null)} />}
+      {modal?.type === 'disc' && (
+        <DiscountModal
+          initial={modal.idx === 'cart' ? cartDiscount : { type: lines[modal.idx].discType, value: lines[modal.idx].discValue }}
+          title={modal.idx === 'cart' ? 'Bill discount' : `Discount — ${lines[modal.idx].productName}`}
+          limit={settings.discountPinPct}
+          onClose={() => setModal(null)}
+          onApply={(d) => {
+            if (modal.idx === 'cart') setCartDiscount(d.value ? d : null);
+            else setLines((ls) => ls.map((l, j) => (j === modal.idx ? { ...l, discType: d.type, discValue: d.value } : l)));
+            setModal(null);
+          }} />
+      )}
+      {modal?.type === 'alt' && (
+        <AlterationModal line={lines[modal.idx]} onClose={() => setModal(null)}
+          onSave={(a) => { setLines((ls) => ls.map((l, j) => (j === modal.idx ? { ...l, alteration: a } : l))); setModal(null); }} />
+      )}
+      {modal?.type === 'hold' && <HoldModal onClose={() => setModal(null)} onHold={hold} customer={customer} />}
+      {modal?.type === 'holds' && <HoldsModal onClose={() => setModal(null)} onPick={recall} />}
+      {doneId && <DoneView id={doneId} onNew={() => setDoneId(null)} />}
+    </div>
+  );
+}
+
+const Row = ({ l, r, tone = '' }) => <div className={`flex justify-between ${tone}`}><span className="text-stone-600">{l}</span><span className="num">{r}</span></div>;
+
+function DoneView({ id, onNew }) {
+  // Enter = print receipt (focused button); Esc = next bill
+  return <BillView id={id} done onNew={onNew} />;
+}
+
+function DiscountModal({ initial, title, limit, onApply, onClose }) {
+  const [type, setType] = useState(initial?.type || 'PCT');
+  const [value, setValue] = useState(initial?.value ? String(initial.value) : '');
+  const submit = (e) => { e?.preventDefault(); onApply({ type, value: Number(value) || 0 }); };
+  return (
+    <Modal title={title} onClose={onClose} footer={<>
+      <button className="btn-ghost" onClick={() => onApply({ type, value: 0 })}>Remove discount</button>
+      <button className="btn-primary" onClick={submit}>Apply</button>
+    </>}>
+      <form onSubmit={submit} className="space-y-3">
+        <div className="inline-flex rounded-lg bg-stone-100 p-1">
+          {[['PCT', '% off'], ['FLAT', '₹ off']].map(([k, l]) => (
+            <button type="button" key={k} className={`tab ${type === k ? 'tab-active' : ''}`} onClick={() => setType(k)}>{l}</button>
+          ))}
+        </div>
+        <input autoFocus className="input num text-lg" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, ''))} placeholder={type === 'PCT' ? 'e.g. 10' : 'e.g. 200'} />
+        <div className="flex flex-wrap gap-1.5">
+          {(type === 'PCT' ? [5, 10, 15, 20] : [50, 100, 200, 500]).map((v) => <button type="button" key={v} className="btn-ghost btn-sm" onClick={() => setValue(String(v))}>{type === 'PCT' ? `${v}%` : `₹${v}`}</button>)}
+        </div>
+        <p className="text-xs text-stone-500">Discounts above {limit}% need an Admin PIN. Every discount is recorded in the audit log.</p>
+      </form>
+    </Modal>
+  );
+}
+
+function AlterationModal({ line, onSave, onClose }) {
+  const [notes, setNotes] = useState(line.alteration?.notes || '');
+  const [dueDate, setDueDate] = useState(line.alteration?.dueDate || new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10));
+  return (
+    <Modal title={`Alteration — ${line.productName}`} onClose={onClose} footer={<>
+      {line.alteration && <button className="btn-ghost mr-auto text-red-600" onClick={() => onSave(null)}>Remove</button>}
+      <button className="btn-ghost" onClick={onClose}>Cancel</button>
+      <button className="btn-primary" disabled={!notes.trim()} onClick={() => onSave({ notes, dueDate })}>Save</button>
+    </>}>
+      <div className="space-y-3">
+        <Field label="What needs to be done"><textarea autoFocus rows={3} className="input" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder='e.g. Shorten sleeves to 11", take in waist by 1"' /></Field>
+        <div className="flex flex-wrap gap-1.5">
+          {['Sleeve length', 'Waist fitting', 'Length (hem)', 'Blouse stitching', 'Fall & pico', 'Add lining'].map((t) => (
+            <button key={t} type="button" className="btn-ghost btn-sm" onClick={() => setNotes((n) => (n ? n + ', ' : '') + t + ': ')}>{t}</button>
+          ))}
+        </div>
+        <Field label="Ready by"><input type="date" className="input" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
+      </div>
+    </Modal>
+  );
+}
+
+function HoldModal({ onHold, onClose, customer }) {
+  const [label, setLabel] = useState(customer?.name || '');
+  return (
+    <Modal title="Park this bill" onClose={onClose} footer={<><button className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" onClick={() => onHold(label)}>Hold bill</button></>}>
+      <form onSubmit={(e) => { e.preventDefault(); onHold(label); }}>
+        <Field label="Label (optional)" hint="e.g. 'Lady in green saree — trying lehenga'"><input autoFocus className="input" value={label} onChange={(e) => setLabel(e.target.value)} /></Field>
+      </form>
+    </Modal>
+  );
+}
+
+function HoldsModal({ onPick, onClose }) {
+  const [holds, setHolds] = useState(null);
+  useEffect(() => { api.get('/holds').then(setHolds); }, []);
+  return (
+    <Modal title="Parked bills" onClose={onClose} wide>
+      {!holds ? 'Loading…' : !holds.length ? <Empty>No parked bills.</Empty> : (
+        <ul className="divide-y divide-stone-100">
+          {holds.map((h) => {
+            const total = h.cart.lines.reduce((a, l) => a + l.unitPrice * l.qty, 0);
+            return (
+              <li key={h.id} className="flex items-center justify-between gap-3 py-2.5">
+                <div>
+                  <div className="font-medium">{h.label || h.customer_name || 'Walk-in'} <span className="text-xs text-stone-500">· {h.cart.lines.length} items · ~{inr(total)}</span></div>
+                  <div className="text-xs text-stone-500">{fmtDateTime(h.created_at)} by {h.user_name}</div>
+                </div>
+                <div className="flex gap-2">
+                  <button className="btn-ghost btn-sm text-red-600" onClick={async () => { await api.del('/holds/' + h.id); setHolds(holds.filter((x) => x.id !== h.id)); }}>Discard</button>
+                  <button className="btn-primary btn-sm" onClick={() => onPick(h)}>Resume</button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Modal>
+  );
+}

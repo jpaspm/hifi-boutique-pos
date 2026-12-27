@@ -1,0 +1,246 @@
+import { amountInWords, hsnSummary, inr, STATES } from '@shared/gst.js';
+import { Barcode } from '../components/Codes.jsx';
+import { fmtDateTime, fmtDate } from '../lib/util.js';
+
+const n2 = (v) => Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const docTitle = (b) => (b.doc_type === 'SALE' ? 'TAX INVOICE' : b.doc_type === 'EXCHANGE' ? 'EXCHANGE NOTE' : 'SALES RETURN / CREDIT NOTE');
+const PAY_LABEL = { CASH: 'Cash', UPI: 'UPI', CARD: 'Card', CREDIT_NOTE: 'Credit Note', ADVANCE: 'Advance', LOYALTY: 'Loyalty', KHATA: 'Khata (Due)' };
+
+// ------------------------------------------------------------------------ 80mm thermal receipt
+export function Receipt80({ bill, s }) {
+  const hsn = hsnSummary(bill.items);
+  const inter = bill.is_interstate;
+  return (
+    <div className="receipt">
+      <div className="c big">{s.storeName}</div>
+      <div className="c">{s.address}{s.city ? `, ${s.city}` : ''}</div>
+      {s.phone && <div className="c">Ph: {s.phone}</div>}
+      {s.gstin && <div className="c b">GSTIN: {s.gstin}</div>}
+      <hr />
+      <div className="c b">{docTitle(bill)}{bill.status === 'VOIDED' ? ' — VOID' : ''}</div>
+      <table><tbody>
+        <tr><td>No: <b>{bill.invoice_no}</b></td><td className="r">{fmtDateTime(bill.created_at)}</td></tr>
+        {bill.ref_invoice_no && <tr><td colSpan={2}>Against bill: {bill.ref_invoice_no}</td></tr>}
+        {bill.customer_name && <tr><td colSpan={2}>Customer: {bill.customer_name} {bill.customer_phone ? `(${bill.customer_phone})` : ''}</td></tr>}
+        {bill.customer_gstin && <tr><td colSpan={2}>Cust. GSTIN: {bill.customer_gstin}</td></tr>}
+        <tr><td colSpan={2}>Place of supply: {bill.place_of_supply}-{STATES[bill.place_of_supply]}</td></tr>
+        <tr><td colSpan={2}>Cashier: {bill.cashier_name}</td></tr>
+      </tbody></table>
+      <hr />
+      <table>
+        <thead><tr><th style={{ textAlign: 'left' }}>Item</th><th className="r">Amount</th></tr></thead>
+        <tbody>
+          {bill.items.map((i) => (
+            <FragmentRows key={i.id} i={i} />
+          ))}
+        </tbody>
+      </table>
+      <hr />
+      <table><tbody>
+        <Row l="Gross amount" r={n2(bill.gross_amount)} />
+        {Number(bill.discount_total) !== 0 && <Row l="Discount" r={'-' + n2(bill.discount_total)} />}
+        <Row l="Taxable value" r={n2(bill.taxable_total)} />
+        {inter ? <Row l="IGST" r={n2(bill.igst_total)} /> : <><Row l="CGST" r={n2(bill.cgst_total)} /><Row l="SGST" r={n2(bill.sgst_total)} /></>}
+        {Number(bill.round_off) !== 0 && <Row l="Round off" r={n2(bill.round_off)} />}
+      </tbody></table>
+      <hr />
+      <table><tbody><tr><td className="big">{Number(bill.grand_total) < 0 ? 'REFUND' : 'TOTAL'}</td><td className="r big">{inr(Math.abs(bill.grand_total))}</td></tr></tbody></table>
+      <hr />
+      <div className="b">HSN summary</div>
+      <table>
+        <thead><tr><th style={{ textAlign: 'left' }}>HSN</th><th className="r">GST%</th><th className="r">Taxable</th><th className="r">{inter ? 'IGST' : 'C+SGST'}</th></tr></thead>
+        <tbody>{hsn.map((h) => (
+          <tr key={h.hsn + h.rate}><td>{h.hsn}</td><td className="r">{h.rate}</td><td className="r">{n2(h.taxable)}</td><td className="r">{n2(inter ? h.igst : h.cgst + h.sgst)}</td></tr>
+        ))}</tbody>
+      </table>
+      <hr />
+      <table><tbody>
+        {bill.payments.map((p) => <Row key={p.id} l={`${Number(p.amount) < 0 ? 'Refund' : 'Paid'} — ${PAY_LABEL[p.mode]}${p.reference ? ` (${p.reference})` : ''}`} r={n2(Math.abs(p.amount))} />)}
+        {bill.cash_tendered && <Row l="Cash tendered" r={n2(bill.cash_tendered)} />}
+        {Number(bill.change_given) > 0 && <Row l="Change returned" r={n2(bill.change_given)} />}
+        {Number(bill.loyalty_earned) > 0 && <Row l="Loyalty points earned" r={bill.loyalty_earned} />}
+      </tbody></table>
+      {bill.creditNote && (
+        <><hr /><div className="c b">CREDIT NOTE: {bill.creditNote.code}</div><div className="c">Value {inr(bill.creditNote.amount)}{bill.creditNote.expires_on ? ` · valid till ${fmtDate(bill.creditNote.expires_on)}` : ''}</div>
+          <div className="c"><Barcode value={bill.creditNote.code} height={34} width={1.2} fontSize={10} /></div></>
+      )}
+      {bill.alterations?.length > 0 && (
+        <><hr /><div className="b">Alterations</div>{bill.alterations.map((a) => <div key={a.id}>• {a.item_desc}: {a.notes}{a.due_date ? ` — ready by ${fmtDate(a.due_date)}` : ''}</div>)}</>
+      )}
+      <hr />
+      <div className="c"><Barcode value={bill.invoice_no.replace(/\//g, '-')} height={34} width={1.1} fontSize={10} /></div>
+      {s.receiptFooter && <div className="c" style={{ marginTop: 4 }}>{s.receiptFooter}</div>}
+      <div className="c" style={{ marginTop: 4 }}>Thank you! Visit again 🙏</div>
+    </div>
+  );
+}
+const Row = ({ l, r }) => <tr><td>{l}</td><td className="r">{r}</td></tr>;
+function FragmentRows({ i }) {
+  return (
+    <>
+      <tr><td colSpan={2} className="b">{i.qty < 0 ? '[RETURN] ' : ''}{i.product_name}{i.size || i.color ? ` (${[i.size, i.color].filter(Boolean).join('/')})` : ''}</td></tr>
+      <tr><td>{i.qty} x {n2(i.unit_price)}{Number(i.discount_amount) ? ` - disc ${n2(i.discount_amount)}` : ''}</td><td className="r">{n2(i.line_total)}</td></tr>
+      <tr><td colSpan={2} style={{ fontSize: 10, paddingBottom: 2 }}>HSN {i.hsn_code} · GST {i.gst_rate}%</td></tr>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------------ A4 GST tax invoice
+export function InvoiceA4({ bill, s }) {
+  const inter = bill.is_interstate;
+  const hsn = hsnSummary(bill.items);
+  return (
+    <div className="a4">
+      <table className="nob"><tbody><tr>
+        <td style={{ width: '60%' }}>
+          <div style={{ fontSize: 20, fontWeight: 700 }}>{s.storeName}</div>
+          {s.legalName && <div>{s.legalName}</div>}
+          <div>{s.address}{s.city ? `, ${s.city}` : ''}</div>
+          <div>State: {s.stateCode}-{STATES[s.stateCode]} {s.phone ? ` · Ph: ${s.phone}` : ''}</div>
+          {s.gstin && <div><b>GSTIN: {s.gstin}</b></div>}
+        </td>
+        <td className="r" style={{ verticalAlign: 'top' }}>
+          <div style={{ fontSize: 16, fontWeight: 700 }}>{docTitle(bill)}</div>
+          <div>Original for Recipient</div>
+          <div style={{ marginTop: 6 }}>No: <b>{bill.invoice_no}</b></div>
+          <div>Date: {fmtDateTime(bill.created_at)}</div>
+          {bill.ref_invoice_no && <div>Against invoice: {bill.ref_invoice_no}</div>}
+          {bill.status === 'VOIDED' && <div style={{ color: '#b00', fontWeight: 700 }}>VOIDED</div>}
+        </td>
+      </tr></tbody></table>
+      <table style={{ marginTop: 8 }}><tbody><tr>
+        <td style={{ width: '50%' }}><b>Bill to:</b> {bill.customer_name || 'Walk-in customer'}<br />{bill.customer_phone && <>Mobile: {bill.customer_phone}<br /></>}{bill.customer_gstin && <>GSTIN: {bill.customer_gstin}</>}</td>
+        <td><b>Place of supply:</b> {bill.place_of_supply}-{STATES[bill.place_of_supply]}<br />Supply type: {inter ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)'}<br />Prices: {bill.price_mode === 'INCLUSIVE' ? 'inclusive of GST' : 'exclusive of GST'}</td>
+      </tr></tbody></table>
+      <table style={{ marginTop: 8 }}>
+        <thead><tr>
+          <th>#</th><th style={{ textAlign: 'left' }}>Description</th><th>HSN</th><th>Qty</th><th>Rate</th><th>Disc.</th><th>Taxable</th><th>GST %</th>
+          {inter ? <th>IGST</th> : <><th>CGST</th><th>SGST</th></>}<th>Amount</th>
+        </tr></thead>
+        <tbody>{bill.items.map((i, k) => (
+          <tr key={i.id}>
+            <td className="c">{k + 1}</td>
+            <td>{i.qty < 0 && <b>[Returned] </b>}{i.product_name}<br /><span style={{ color: '#555' }}>{[i.size, i.color].filter(Boolean).join(' / ')} · {i.sku}</span></td>
+            <td className="c">{i.hsn_code}</td><td className="r">{i.qty}</td><td className="r">{n2(i.unit_price)}</td><td className="r">{n2(i.discount_amount)}</td>
+            <td className="r">{n2(i.taxable_value)}</td><td className="c">{i.gst_rate}</td>
+            {inter ? <td className="r">{n2(i.igst)}</td> : <><td className="r">{n2(i.cgst)}</td><td className="r">{n2(i.sgst)}</td></>}
+            <td className="r">{n2(i.line_total)}</td>
+          </tr>
+        ))}</tbody>
+        <tfoot><tr>
+          <td colSpan={5} className="r"><b>Totals</b></td><td className="r">{n2(bill.discount_total)}</td><td className="r"><b>{n2(bill.taxable_total)}</b></td><td />
+          {inter ? <td className="r">{n2(bill.igst_total)}</td> : <><td className="r">{n2(bill.cgst_total)}</td><td className="r">{n2(bill.sgst_total)}</td></>}
+          <td className="r"><b>{n2(Number(bill.grand_total) - Number(bill.round_off))}</b></td>
+        </tr></tfoot>
+      </table>
+      <table className="nob" style={{ marginTop: 8 }}><tbody><tr>
+        <td style={{ width: '58%', verticalAlign: 'top', paddingRight: 12 }}>
+          <table>
+            <thead><tr><th>HSN</th><th>GST %</th><th>Taxable</th>{inter ? <th>IGST</th> : <><th>CGST</th><th>SGST</th></>}<th>Total tax</th></tr></thead>
+            <tbody>{hsn.map((h) => (
+              <tr key={h.hsn + h.rate}><td>{h.hsn}</td><td className="c">{h.rate}</td><td className="r">{n2(h.taxable)}</td>
+                {inter ? <td className="r">{n2(h.igst)}</td> : <><td className="r">{n2(h.cgst)}</td><td className="r">{n2(h.sgst)}</td></>}
+                <td className="r">{n2(h.cgst + h.sgst + h.igst)}</td></tr>
+            ))}</tbody>
+          </table>
+          <p style={{ marginTop: 6 }}><b>Amount in words:</b> {Number(bill.grand_total) < 0 ? '(Refund) ' : ''}{amountInWords(bill.grand_total)}</p>
+          <p><b>Payment:</b> {bill.payments.map((p) => `${PAY_LABEL[p.mode]} ${n2(p.amount)}${p.reference ? ` (${p.reference})` : ''}`).join(', ') || '—'}</p>
+        </td>
+        <td style={{ verticalAlign: 'top' }}>
+          <table><tbody>
+            <tr><td>Taxable value</td><td className="r">{n2(bill.taxable_total)}</td></tr>
+            {inter ? <tr><td>IGST</td><td className="r">{n2(bill.igst_total)}</td></tr> : <><tr><td>CGST</td><td className="r">{n2(bill.cgst_total)}</td></tr><tr><td>SGST</td><td className="r">{n2(bill.sgst_total)}</td></tr></>}
+            <tr><td>Round off</td><td className="r">{n2(bill.round_off)}</td></tr>
+            <tr><td><b>{Number(bill.grand_total) < 0 ? 'Refund' : 'Grand total'}</b></td><td className="r"><b>{inr(Math.abs(bill.grand_total))}</b></td></tr>
+          </tbody></table>
+          <div style={{ marginTop: 28, textAlign: 'right' }}>For {s.legalName || s.storeName}<br /><br /><br />Authorised Signatory</div>
+        </td>
+      </tr></tbody></table>
+      {s.receiptFooter && <p style={{ marginTop: 10, color: '#444' }}>Terms: {s.receiptFooter}</p>}
+      <p style={{ color: '#777' }}>This is a computer-generated invoice.</p>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------ barcode labels
+/** items: [{ productName, size, color, barcode, mrp, copies }] */
+export function LabelSheet({ items, s }) {
+  const w = Number(s.labelWidthMm || 50), h = Number(s.labelHeightMm || 25), cols = Number(s.labelColumns || 1), gap = Number(s.labelGapMm || 0);
+  const tags = items.flatMap((it) => Array.from({ length: Math.max(0, Number(it.copies) || 0) }, () => it));
+  const rows = [];
+  for (let i = 0; i < tags.length; i += cols) rows.push(tags.slice(i, i + cols));
+  const barH = Math.max(18, (h - 15) * 3.4); // px, leaves room for text lines
+  return (
+    <div>
+      {rows.map((row, r) => (
+        <div key={r} className="label-row" style={{ width: `${cols * w + (cols - 1) * gap}mm`, height: `${h}mm`, gap: `${gap}mm` }}>
+          {row.map((t, k) => <Tag key={k} t={t} s={s} w={w} h={h} barH={barH} />)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Tag({ t, s, w = 50, h = 25, barH = 34 }) {
+  return (
+    <div className="tag" style={{ width: `${w}mm`, height: `${h}mm` }}>
+      <div className="store">{s.storeName}</div>
+      <div className="pname">{t.productName}</div>
+      <div className="meta">{[t.size && `Size: ${t.size}`, t.color].filter(Boolean).join(' · ')}</div>
+      <Barcode value={t.barcode} format={s.barcodeFormat} height={barH} width={w < 45 ? 1.1 : 1.3} fontSize={9} />
+      <div className="mrp">MRP {inr(t.mrp).replace('.00', '')} <small>(Incl. of all taxes)</small></div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------ Z report (80mm)
+export function ZReport80({ z, s, closing }) {
+  const t = z.totals;
+  return (
+    <div className="receipt">
+      <div className="c big">{s.storeName}</div>
+      <div className="c b">Z-REPORT · DAY END</div>
+      <div className="c">{fmtDate(z.date)} · printed {fmtDateTime(new Date())}</div>
+      <hr />
+      <table><tbody>
+        <Row l="Sale bills" r={t.sale_count} /><Row l="Return/exchange docs" r={t.return_count} />
+        <Row l="Units sold / returned" r={`${t.sold} / ${t.returned}`} />
+        <Row l="Gross sales" r={n2(t.gross_sales)} /><Row l="Returns (net)" r={n2(t.returns_net)} />
+        <Row l="Discounts" r={n2(t.discounts)} />
+        <tr><td className="b">NET SALES</td><td className="r b">{n2(t.net_sales)}</td></tr>
+      </tbody></table>
+      <hr /><div className="b">GST collected</div>
+      <table><tbody><Row l="Taxable" r={n2(t.taxable)} /><Row l="CGST" r={n2(t.cgst)} /><Row l="SGST" r={n2(t.sgst)} /><Row l="IGST" r={n2(t.igst)} /></tbody></table>
+      <hr /><div className="b">HSN-wise</div>
+      <table><tbody>{z.hsn.map((h) => <tr key={h.hsn + h.rate}><td>{h.hsn} @{h.rate}%</td><td className="r">{h.qty}</td><td className="r">{n2(h.taxable)}</td><td className="r">{n2(h.cgst + h.sgst + h.igst)}</td></tr>)}</tbody></table>
+      <hr /><div className="b">Payment modes</div>
+      <table><tbody>{z.payments.map((p) => <Row key={p.mode} l={`${PAY_LABEL[p.mode]} (${p.count})`} r={n2(p.amount)} />)}
+        {z.ledger.map((l) => <Row key={l.mode + l.entry_type} l={`${l.entry_type.replace('_', ' ').toLowerCase()} — ${l.mode}`} r={n2(l.amount)} />)}</tbody></table>
+      <hr /><div className="b">Cash drawer</div>
+      <table><tbody>
+        {closing ? <>
+          <Row l="Opening float" r={n2(closing.opening_cash)} /><Row l="Expected cash" r={n2(closing.expected_cash)} />
+          <Row l="Counted cash" r={n2(closing.counted_cash)} /><tr><td className="b">Difference</td><td className="r b">{n2(closing.difference)}</td></tr>
+        </> : <Row l="Cash sales + khata cash" r={n2(z.cash.sales + z.cash.ledger)} />}
+      </tbody></table>
+      <hr /><table><tbody><Row l="Voided bills" r={`${z.voids.count} (${n2(z.voids.amount)})`} /></tbody></table>
+      <div className="c" style={{ marginTop: 10 }}>Signature: ________________</div>
+    </div>
+  );
+}
+
+export function CreditNoteSlip({ cn, s }) {
+  return (
+    <div className="receipt">
+      <div className="c big">{s.storeName}</div>
+      <div className="c b">{cn.kind === 'GIFT_VOUCHER' ? 'GIFT VOUCHER' : 'STORE CREDIT NOTE'}</div>
+      <hr />
+      <div className="c big">{inr(cn.balance ?? cn.amount)}</div>
+      <div className="c">Code: <b>{cn.code}</b></div>
+      <div className="c"><Barcode value={cn.code} height={40} width={1.3} fontSize={11} /></div>
+      <div className="c">Issued {fmtDate(cn.created_at)}{cn.expires_on ? ` · Valid till ${fmtDate(cn.expires_on)}` : ''}</div>
+      <hr />
+      <div className="c">Redeemable against purchases at this store. Not exchangeable for cash.</div>
+    </div>
+  );
+}
