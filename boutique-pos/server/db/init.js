@@ -13,7 +13,8 @@ import { createSale, createReturn } from '../src/billing.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const bare = process.argv.includes('--bare');
 
-// [category, name, designCode, hsn, gstRule, fixedRate, fabric, sizes, colours, cost, mrp, selling]
+// [category, name, designCode, hsn, gstRule, fixedRate, fabric, sizes, colours, cost, mrp, selling, unit?]
+// Fabric sold by the metre has unit 'MTR': prices are per metre and stock is in metres.
 // Rates follow the GST structure effective 22 Sep 2025 — confirm classification with your CA before going live.
 const CATALOGUE = [
   ['Saree', 'Kanjeevaram Pure Silk Saree', 'KJ-2201', '5007', 'FIXED', 5, 'Pure Silk', ['Free Size'], ['Maroon Gold', 'Peacock Green'], 9800, 16500, 14999],
@@ -34,6 +35,8 @@ const CATALOGUE = [
   ['Accessories', 'Handcrafted Embroidered Potli Bag', 'PB-14', '4202', 'FIXED', 5, 'Raw Silk', ['Free Size'], ['Gold', 'Pink'], 300, 899, 799],
   ['Accessories', 'Glass Bangles Set (2 dozen)', 'GB-02', '7018', 'FIXED', 0, 'Glass', ['2.4', '2.6', '2.8'], ['Red', 'Green'], 70, 249, 199],
   ['Footwear', 'Handcrafted Leather Jutti', 'JT-15', '6403', 'APPAREL', 5, 'Leather', ['5', '6', '7', '8'], ['Tan'], 550, 1499, 1299],
+  ['Fabric', 'Printed Cotton Running Fabric', 'FB-110', '5208', 'FIXED', 5, 'Cotton', [''], ['Indigo Floral', 'Mustard Bandhani'], 110, 249, 220, 'MTR'],
+  ['Fabric', 'Silk Cotton Blouse Material', 'FB-205', '5212', 'FIXED', 5, 'Silk Cotton', [''], ['Maroon', 'Bottle Green'], 160, 349, 299, 'MTR'],
 ];
 
 const CUSTOMERS = [
@@ -71,19 +74,19 @@ async function main() {
   let seed = 7;
   const rnd = (n) => { seed = (seed * 9301 + 49297) % 233280; return Math.floor((seed / 233280) * n); };
   await tx(async (c) => {
-    for (const [category, name, design, hsn, rule, rate, fabric, sizes, colours, cost, mrp, sp] of CATALOGUE) {
+    for (const [category, name, design, hsn, rule, rate, fabric, sizes, colours, cost, mrp, sp, unit = 'PCS'] of CATALOGUE) {
       const p = (await c.query(
-        `INSERT INTO products (name, category, design_code, hsn_code, gst_rule, created_at) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-        [name, category, design, hsn, rule, opening])).rows[0];
+        `INSERT INTO products (name, category, design_code, hsn_code, gst_rule, unit, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+        [name, category, design, hsn, rule, unit, opening])).rows[0];
       for (const colour of colours) for (const size of sizes) {
-        const v = { size, color: colour };
+        const v = { size: size || null, color: colour };
         const sku = await makeSku(c, p, v);
         const barcode = await nextBarcode(c);
         const id = (await c.query(
           `INSERT INTO variants (product_id, sku, barcode, size, color, fabric, cost_price, mrp, selling_price, gst_rate, low_stock_threshold, created_at)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
-          [p.id, sku, barcode, size, colour, fabric, cost, mrp, sp, rate, mrp > 10000 ? 1 : 2, opening])).rows[0].id;
-        const qty = mrp > 20000 ? 2 : 1 + rnd(10);
+          [p.id, sku, barcode, size || null, colour, fabric, cost, mrp, sp, rate, unit === 'MTR' ? 5 : mrp > 10000 ? 1 : 2, opening])).rows[0].id;
+        const qty = unit === 'MTR' ? 40 + rnd(20) / 2 : mrp > 20000 ? 2 : 1 + rnd(10);
         await moveStock(c, { variantId: id, change: qty, type: 'OPENING', note: 'Opening stock', userId: 1, at: opening });
       }
     }
@@ -160,6 +163,9 @@ async function main() {
     const priya = (await c.query(`SELECT id FROM customers WHERE phone='9876543210'`)).rows[0].id;
     const jutti = (await c.query(`SELECT v.id FROM variants v JOIN products p ON p.id=v.product_id WHERE p.design_code='JT-15' AND v.size='6'`)).rows[0];
     await createSale(c, cashier, { customerId: priya, lines: [{ variantId: jutti.id, qty: 1 }], payments: [{ mode: 'KHATA', amount: 1299 }] }, { at: daysAgo(0, 12, 30) });
+    // Fabric cut to length: 2.25 m at ₹220/m = ₹495
+    const fabric = (await c.query(`SELECT v.id FROM variants v JOIN products p ON p.id=v.product_id WHERE p.design_code='FB-110' ORDER BY v.id LIMIT 1`)).rows[0];
+    await createSale(c, cashier, { lines: [{ variantId: fabric.id, qty: 2.25 }], payments: [{ mode: 'UPI', amount: 495 }] }, { at: daysAgo(0, 13, 10) });
     return r;
   });
   console.log('✓ demo exchange, alteration & khata bill');

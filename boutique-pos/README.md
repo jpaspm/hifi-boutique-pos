@@ -108,6 +108,13 @@ Vercel runs the Express API as a single serverless function (`api/index.js`) and
 * Scanners, printing, UPI QR codes and WhatsApp sharing all work the same, because they run in the browser.
 * The free Supabase tier can pause a project after a period of inactivity. Resume it from the Supabase dashboard.
 
+### Upgrading an existing database (keeps your data)
+New versions may need database changes. After replacing the project files, run:
+```bash
+npm run db:migrate
+```
+It applies everything in `server/db/migrations/` and is safe to run more than once. For Supabase, you can instead paste each migration file into the **SQL Editor** and click **Run**.
+
 ### Production (one shop PC acting as server)
 ```bash
 npm run build          # builds the React app into client/dist
@@ -126,8 +133,14 @@ Tablets on the same Wi-Fi open `http://<pc-ip>:4000`. To keep it running after r
 * **Barcodes** are valid EAN-13 numbers in the in-store range `29xxxxxxxxxxx`, so they scan as both EAN-13 and Code128.
 * **Inventory:** bulk stock inward (purchase log with supplier and bill number, updates cost), manual adjustment with a required reason (Damaged, Misplaced, Audit correction, Found, Other), and full movement history.
 
+### Fabric sold by the metre
+* Set **Sold by: Metres (fabric)** on a product. Prices are per metre and stock is kept in metres.
+* At billing, scanning the roll's tag asks for the length (quick buttons for 0.5, 1, 1.25, 1.5 m and so on), or type `1.25*` before the scan.
+* Lengths go up to 2 decimals. Returns, stock inward, adjustments, reports and bills all show metres ("1.25 m x 299.00/m").
+
 ### Barcode label studio
 * Queue any items, set the number of copies (or "copies = stock in hand") and print.
+* **Two tag layouts:** *Garment* (store name, product, size and colour, barcode, MRP) and *Jewellery / small* (design code, barcode, number, MRP) for jewellery and accessories, with presets for 30 × 15, 25 × 12, 2-up and 38 × 25 hang cards, and a **Print sideways** option for long narrow tags.
 * Presets for 50 × 25 mm 1-up and 2-up, 38 × 25 mm 2-up, 40 × 30 mm and 50 × 38 mm, plus fully custom size, columns and gap.
 * Each tag shows store name, product, size and colour, the barcode and number, and **MRP ₹X (Incl. of all taxes)**.
 * The browser print dialog opens with `@page` set to the exact label size. See `docs/HARDWARE.md`.

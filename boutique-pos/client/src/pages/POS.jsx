@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { computeBill } from '@shared/gst.js';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { beep, fmtDateTime, inr, STATES, useStockStream } from '../lib/util.js';
+import { beep, fmtDateTime, fmtQty, inr, normQty, STATES, useStockStream } from '../lib/util.js';
 import VariantSearch from '../components/VariantSearch.jsx';
 import CustomerBox from '../components/CustomerBox.jsx';
 import PaymentModal from '../components/PaymentModal.jsx';
@@ -37,21 +37,31 @@ export default function POS() {
 
   const linesRef = useRef(lines);
   linesRef.current = lines;
-  const addVariant = useCallback((v, qty = 1) => {
+  const addVariant = useCallback((v, qty = 1, given = false) => {
+    const metres = v.unit === 'MTR';
+    // Fabric is cut to length: ask how many metres unless typed before the scan (e.g. 1.25*code)
+    if (metres && !given) { setModal({ type: 'len', variant: v }); return; }
+    qty = normQty(qty, v.unit);
+    if (!(qty > 0)) { beep(false); toast(metres ? 'Enter the length in metres, e.g. 1.25' : 'Quantity must be a whole number', 'error'); return; }
     const ls = linesRef.current;
-    const i = ls.findIndex((l) => l.variantId === v.variantId && !l.discValue && !l.alteration);
+    const i = metres ? -1 : ls.findIndex((l) => l.variantId === v.variantId && !l.discValue && !l.alteration);
     const next = i >= 0 ? ls.map((l, j) => (j === i ? { ...l, qty: l.qty + qty } : l))
       : [...ls, { key: keySeq++, variantId: v.variantId, productName: v.productName, sku: v.sku, barcode: v.barcode, size: v.size, color: v.color,
           mrp: Number(v.mrp), unitPrice: Number(v.sellingPrice), qty, discType: 'PCT', discValue: 0, gstRule: v.gstRule, gstRate: Number(v.gstRate),
-          hsnCode: v.hsnCode, stock: v.stock, alteration: null }];
+          hsnCode: v.hsnCode, stock: Number(v.stock), unit: v.unit || 'PCS', alteration: null }];
     const idx = i >= 0 ? i : next.length - 1;
     linesRef.current = next;
     setLines(next);
     setSel(idx);
-    if (next[idx].qty > next[idx].stock) { beep(false); toast(`Only ${next[idx].stock} of ${v.sku} in stock`, 'error'); }
+    if (next[idx].qty > next[idx].stock) { beep(false); toast(`Only ${fmtQty(next[idx].stock, v.unit)} of ${v.sku} in stock`, 'error'); }
   }, [toast]);
 
-  const setQty = (i, q) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, qty: Math.max(1, q) } : l)));
+  const step = (l) => (l.unit === 'MTR' ? 0.25 : 1);
+  const setQty = (i, q) => setLines((ls) => ls.map((l, j) => {
+    if (j !== i) return l;
+    const n = l.unit === 'MTR' ? Math.round(Number(q) * 100) / 100 : Math.trunc(Number(q));
+    return { ...l, qty: Math.max(l.unit === 'MTR' ? 0.05 : 1, n || 0) };
+  }));
   const remove = (i) => { setLines((ls) => ls.filter((_, j) => j !== i)); setSel((s) => Math.min(s, lines.length - 2)); };
   const clear = () => { setLines([]); setSel(-1); setCartDiscount(null); setCustomer(null); setPosOverride(''); };
 
@@ -97,8 +107,8 @@ export default function POS() {
       };
       if (keys[e.key]) { e.preventDefault(); keys[e.key](); return; }
       if (!scanEmpty || sel < 0 || !lines[sel]) return;
-      if (e.key === '+' || e.key === '=') { e.preventDefault(); setQty(sel, lines[sel].qty + 1); }
-      else if (e.key === '-') { e.preventDefault(); setQty(sel, lines[sel].qty - 1); }
+      if (e.key === '+' || e.key === '=') { e.preventDefault(); setQty(sel, lines[sel].qty + step(lines[sel])); }
+      else if (e.key === '-') { e.preventDefault(); setQty(sel, lines[sel].qty - step(lines[sel])); }
       else if (e.key === 'Delete') { e.preventDefault(); remove(sel); }
       else if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(0, s - 1)); }
       else if (e.altKey && e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(lines.length - 1, s + 1)); }
@@ -139,17 +149,20 @@ export default function POS() {
                       <td className="td">
                         <div className="font-medium text-stone-900">{l.productName}</div>
                         <div className="text-xs text-stone-500">{[l.size, l.color].filter(Boolean).join(' · ')} · {l.sku}
-                          {l.qty > l.stock && <Badge color="red" className="ml-2">Stock {l.stock}</Badge>}
+                          {l.qty > l.stock && <Badge color="red" className="ml-2">Stock {fmtQty(l.stock, l.unit)}</Badge>}
                           {l.alteration && <Badge color="amber" className="ml-2">✂ Alteration</Badge>}
                         </div>
                       </td>
-                      <td className="td num text-right">{inr(l.unitPrice)}{l.mrp > l.unitPrice && <div className="text-[11px] text-stone-400 line-through">{inr(l.mrp)}</div>}</td>
+                      <td className="td num text-right">{inr(l.unitPrice)}{l.unit === 'MTR' ? '/m' : ''}{l.mrp > l.unitPrice && <div className="text-[11px] text-stone-400 line-through">{inr(l.mrp)}</div>}</td>
                       <td className="td">
                         <div className="flex items-center justify-center gap-1">
-                          <button className="h-7 w-7 rounded-md bg-stone-100 hover:bg-stone-200" onClick={(e) => { e.stopPropagation(); setQty(i, l.qty - 1); }}>−</button>
-                          <input className="num w-10 rounded-md border border-stone-200 py-1 text-center" value={l.qty} onClick={(e) => e.stopPropagation()}
-                            onChange={(e) => setQty(i, parseInt(e.target.value || '1', 10) || 1)} />
-                          <button className="h-7 w-7 rounded-md bg-stone-100 hover:bg-stone-200" onClick={(e) => { e.stopPropagation(); setQty(i, l.qty + 1); }}>+</button>
+                          <button className="h-7 w-7 rounded-md bg-stone-100 hover:bg-stone-200" onClick={(e) => { e.stopPropagation(); setQty(i, l.qty - step(l)); }}>−</button>
+                          {l.unit === 'MTR'
+                            ? <button className="num min-w-[3.5rem] rounded-md border border-stone-200 px-1 py-1 text-center font-semibold" title="Change length"
+                                onClick={(e) => { e.stopPropagation(); setModal({ type: 'len', idx: i }); }}>{fmtQty(l.qty, 'MTR')}</button>
+                            : <input className="num w-10 rounded-md border border-stone-200 py-1 text-center" value={l.qty} onClick={(e) => e.stopPropagation()}
+                                onChange={(e) => setQty(i, parseInt(e.target.value || '1', 10) || 1)} />}
+                          <button className="h-7 w-7 rounded-md bg-stone-100 hover:bg-stone-200" onClick={(e) => { e.stopPropagation(); setQty(i, l.qty + step(l)); }}>+</button>
                         </div>
                       </td>
                       <td className="td text-right">
@@ -191,7 +204,8 @@ export default function POS() {
         </Field>
 
         <div className="space-y-1 rounded-xl bg-stone-50 p-3 text-sm">
-          <Row l={`Items (${lines.reduce((a, l) => a + l.qty, 0)} pcs)`} r={inr(bill.grossAmount)} />
+          <Row l={`Items (${[lines.filter((l) => l.unit !== 'MTR').reduce((a, l) => a + l.qty, 0) + ' pcs',
+            ...(lines.some((l) => l.unit === 'MTR') ? [fmtQty(lines.filter((l) => l.unit === 'MTR').reduce((a, l) => a + l.qty, 0), 'MTR')] : [])].join(' + ')})`} r={inr(bill.grossAmount)} />
           {bill.discountTotal > 0 && <Row l="Discount" r={'− ' + inr(bill.discountTotal)} tone="text-emerald-700" />}
           <Row l="Taxable value" r={inr(bill.taxableTotal)} />
           {interstate ? <Row l="IGST" r={inr(bill.igstTotal)} /> : <><Row l="CGST" r={inr(bill.cgstTotal)} /><Row l="SGST" r={inr(bill.sgstTotal)} /></>}
@@ -229,6 +243,19 @@ export default function POS() {
       {modal?.type === 'alt' && (
         <AlterationModal line={lines[modal.idx]} onClose={() => setModal(null)}
           onSave={(a) => { setLines((ls) => ls.map((l, j) => (j === modal.idx ? { ...l, alteration: a } : l))); setModal(null); }} />
+      )}
+      {modal?.type === 'len' && (
+        <LengthModal
+          name={modal.variant ? modal.variant.productName : lines[modal.idx].productName}
+          detail={modal.variant ? [modal.variant.color, `${inr(modal.variant.sellingPrice)}/m`, `${fmtQty(modal.variant.stock, 'MTR')} on the roll`].filter(Boolean).join(' · ')
+            : `${inr(lines[modal.idx].unitPrice)}/m`}
+          price={modal.variant ? Number(modal.variant.sellingPrice) : lines[modal.idx].unitPrice}
+          initial={modal.variant ? '' : String(lines[modal.idx].qty)}
+          onClose={() => setModal(null)}
+          onSave={(m) => {
+            if (modal.variant) { setModal(null); addVariant(modal.variant, m, true); }
+            else { setQty(modal.idx, m); setModal(null); }
+          }} />
       )}
       {modal?.type === 'hold' && <HoldModal onClose={() => setModal(null)} onHold={hold} customer={customer} />}
       {modal?.type === 'holds' && <HoldsModal onClose={() => setModal(null)} onPick={recall} />}
@@ -287,6 +314,35 @@ function AlterationModal({ line, onSave, onClose }) {
         </div>
         <Field label="Ready by"><input type="date" className="input" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></Field>
       </div>
+    </Modal>
+  );
+}
+
+const LENGTHS = [0.5, 1, 1.25, 1.5, 2, 2.25, 2.5, 3, 4, 5];
+function LengthModal({ name, detail, price, initial, onSave, onClose }) {
+  const [v, setV] = useState(initial || '');
+  const m = normQty(v, 'MTR');
+  const ok = m > 0;
+  const save = (e) => { e?.preventDefault(); if (ok) onSave(m); };
+  return (
+    <Modal title={`Length — ${name}`} onClose={onClose} footer={<>
+      <button className="btn-ghost" onClick={onClose}>Cancel</button>
+      <button className="btn-primary" disabled={!ok} onClick={save}>Add {ok ? fmtQty(m, 'MTR') : ''}</button>
+    </>}>
+      <form onSubmit={save} className="space-y-3">
+        <p className="text-sm text-stone-500">{detail}</p>
+        <div className="flex items-center gap-2">
+          <input autoFocus className="input num text-2xl font-semibold" inputMode="decimal" placeholder="e.g. 1.25" value={v}
+            onChange={(e) => setV(e.target.value.replace(/[^\d.]/g, ''))} />
+          <span className="text-lg font-semibold text-stone-600">metres</span>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {LENGTHS.map((l) => <button type="button" key={l} className="btn-ghost btn-sm" onClick={() => onSave(l)}>{l} m</button>)}
+        </div>
+        {ok && <p className="text-sm">Amount: <b className="num">{inr(Math.round(m * price * 100) / 100)}</b> <span className="text-stone-500">(before discount)</span></p>}
+        {v && !ok && <p className="text-sm text-red-600">Use metres with up to 2 decimals, e.g. 1.25</p>}
+        <p className="text-xs text-stone-500">Tip: type the length before scanning, e.g. <span className="kbd">1.25*</span> then scan, to skip this box.</p>
+      </form>
     </Modal>
   );
 }

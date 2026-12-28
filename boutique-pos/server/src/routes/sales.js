@@ -117,7 +117,7 @@ router.get('/customers/:id', ah(async (req, res) => {
         LEFT JOIN users u ON u.id = l.user_id WHERE l.customer_id = $1 ORDER BY l.created_at DESC LIMIT 200`, [c.id]),
     q('SELECT * FROM alterations WHERE customer_id = $1 ORDER BY created_at DESC', [c.id]),
     q(`SELECT * FROM credit_notes WHERE customer_id = $1 ORDER BY created_at DESC`, [c.id]),
-    q(`SELECT ii.size, sum(ii.qty)::int AS qty FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
+    q(`SELECT ii.size, sum(ii.qty) AS qty FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
         WHERE i.customer_id = $1 AND i.status = 'COMPLETED' AND ii.size IS NOT NULL GROUP BY ii.size HAVING sum(ii.qty) > 0 ORDER BY 2 DESC LIMIT 5`, [c.id]),
   ]);
   res.json({ ...c, bills: bills.rows, ledger: ledger.rows, alterations: alterations.rows, creditNotes: notes.rows, sizeHistory: sizes.rows });

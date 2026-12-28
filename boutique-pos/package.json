@@ -10,6 +10,7 @@
   "scripts": {
     "db:init": "npm --workspace server run db:init",
     "db:empty": "npm --workspace server run db:init -- --bare",
+    "db:migrate": "npm --workspace server run db:migrate",
     "dev": "concurrently -n api,web -c blue,magenta \"npm --workspace server run dev\" \"npm --workspace client run dev\"",
     "build": "npm --workspace client run build",
     "start": "npm --workspace server run start"

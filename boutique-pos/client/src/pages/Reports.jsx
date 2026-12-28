@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, qs } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { usePrint } from '../lib/print.jsx';
-import { downloadCSV, fmtDate, fmtDateTime, inr, isoDaysAgo, todayISO, useLoad } from '../lib/util.js';
+import { downloadCSV, fmtDate, fmtDateTime, fmtQty, inr, isoDaysAgo, todayISO, useLoad } from '../lib/util.js';
 import { ZReport80 } from '../print/Templates.jsx';
 import { Empty, Field, PageHeader, Stat, Tabs, useToast } from '../components/ui.jsx';
 
@@ -53,8 +53,8 @@ function ZReport() {
         {z.closing && <span className="text-sm text-emerald-700">✓ Closed {fmtDateTime(z.closing.created_at)}</span>}
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Net sales" value={inr(t.net_sales)} sub={`${t.sale_count} bills · ${t.sold} pcs`} />
-        <Stat label="Returns / exchanges" value={inr(t.returns_net)} sub={`${t.return_count} docs · ${t.returned} pcs back`} />
+        <Stat label="Net sales" value={inr(t.net_sales)} sub={`${t.sale_count} bills · qty ${Math.round(t.sold * 100) / 100}`} />
+        <Stat label="Returns / exchanges" value={inr(t.returns_net)} sub={`${t.return_count} docs · qty ${Math.round(t.returned * 100) / 100} back`} />
         <Stat label="Discounts given" value={inr(t.discounts)} />
         <Stat label="GST collected" value={inr(t.cgst + t.sgst + t.igst)} sub={`CGST ${inr(t.cgst)} · SGST ${inr(t.sgst)} · IGST ${inr(t.igst)}`} />
       </div>
@@ -117,7 +117,7 @@ function Margin() {
           <thead className="border-b border-stone-200 bg-stone-50"><tr><th className="th">Item</th><th className="th text-right">Net qty</th><th className="th text-right">Revenue</th><th className="th text-right">Cost</th><th className="th text-right">Margin</th><th className="th text-right">%</th></tr></thead>
           <tbody className="divide-y divide-stone-100">{(d?.rows || []).map((x) => (
             <tr key={x.variant_id}><td className="td">{x.product_name}<div className="text-xs text-stone-500">{[x.size, x.color].filter(Boolean).join(' / ')} · {x.sku}</div></td>
-              <td className="td num text-right">{x.qty}</td><td className="td num text-right">{inr(x.revenue)}</td><td className="td num text-right">{inr(x.cost)}</td>
+              <td className="td num text-right">{fmtQty(x.qty, x.unit)}</td><td className="td num text-right">{inr(x.revenue)}</td><td className="td num text-right">{inr(x.cost)}</td>
               <td className="td num text-right font-medium">{inr(x.margin)}</td><td className={`td num text-right ${x.margin_pct < 20 ? 'text-red-600' : ''}`}>{x.margin_pct}%</td></tr>))}</tbody>
         </table>
         {d && !d.rows.length && <Empty>No sales in this period.</Empty>}
@@ -142,7 +142,7 @@ function DeadStock() {
           <thead className="border-b border-stone-200 bg-stone-50"><tr><th className="th">Item</th><th className="th text-right">Stock</th><th className="th text-right">Value (cost)</th><th className="th">Last sold</th><th className="th text-right">Days idle</th></tr></thead>
           <tbody className="divide-y divide-stone-100">{(rows || []).map((r) => (
             <tr key={r.id}><td className="td">{r.product_name}<div className="text-xs text-stone-500">{r.category} · {[r.size, r.color].filter(Boolean).join(' / ')} · {r.sku}</div></td>
-              <td className="td num text-right">{r.stock}</td><td className="td num text-right">{inr(r.stock_value)}</td><td className="td">{r.last_sold ? fmtDate(r.last_sold) : <span className="text-stone-400">never</span>}</td>
+              <td className="td num text-right">{fmtQty(r.stock, r.unit)}</td><td className="td num text-right">{inr(r.stock_value)}</td><td className="td">{r.last_sold ? fmtDate(r.last_sold) : <span className="text-stone-400">never</span>}</td>
               <td className="td num text-right font-medium">{r.days_idle}</td></tr>))}</tbody>
         </table>
         {rows && !rows.length && <Empty>Nothing slow-moving. 👏</Empty>}

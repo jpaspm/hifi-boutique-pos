@@ -21,10 +21,10 @@ async function zReport(date) {
             COALESCE(sum(round_off), 0) AS round_off
        FROM invoices WHERE status = 'COMPLETED' AND ${DAY('created_at')} = $1`, [date]);
   const units = await one(
-    `SELECT COALESCE(sum(ii.qty) FILTER (WHERE ii.qty > 0), 0)::int AS sold, COALESCE(-sum(ii.qty) FILTER (WHERE ii.qty < 0), 0)::int AS returned
+    `SELECT COALESCE(sum(ii.qty) FILTER (WHERE ii.qty > 0), 0) AS sold, COALESCE(-sum(ii.qty) FILTER (WHERE ii.qty < 0), 0) AS returned
        FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id WHERE i.status = 'COMPLETED' AND ${DAY('i.created_at')} = $1`, [date]);
   const hsn = (await q(
-    `SELECT ii.hsn_code AS hsn, ii.gst_rate AS rate, sum(ii.qty)::int AS qty, sum(ii.taxable_value) AS taxable,
+    `SELECT ii.hsn_code AS hsn, ii.gst_rate AS rate, sum(ii.qty) AS qty, sum(ii.taxable_value) AS taxable,
             sum(ii.cgst) AS cgst, sum(ii.sgst) AS sgst, sum(ii.igst) AS igst, sum(ii.line_total) AS total
        FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
       WHERE i.status = 'COMPLETED' AND ${DAY('i.created_at')} = $1
@@ -76,7 +76,7 @@ router.post('/reports/z/close', requireAdmin, ah(async (req, res) => {
 
 router.get('/reports/low-stock', ah(async (_req, res) => {
   res.json((await q(
-    `SELECT v.id, v.sku, v.barcode, v.size, v.color, v.stock, v.low_stock_threshold, v.selling_price, p.name AS product_name, p.category
+    `SELECT v.id, v.sku, v.barcode, v.size, v.color, v.stock, v.low_stock_threshold, v.selling_price, p.name AS product_name, p.category, p.unit
        FROM variants v JOIN products p ON p.id = v.product_id
       WHERE v.active AND p.active AND v.stock <= v.low_stock_threshold ORDER BY v.stock, p.name`)).rows);
 }));
@@ -84,7 +84,7 @@ router.get('/reports/low-stock', ah(async (_req, res) => {
 router.get('/reports/dead-stock', requireAdmin, ah(async (req, res) => {
   const days = Math.max(7, Number(req.query.days) || 60);
   res.json((await q(
-    `SELECT v.id, v.sku, v.size, v.color, v.stock, v.cost_price, v.selling_price, p.name AS product_name, p.category,
+    `SELECT v.id, v.sku, v.size, v.color, v.stock, v.cost_price, v.selling_price, p.name AS product_name, p.category, p.unit,
             round(v.stock * v.cost_price, 2) AS stock_value, ls.last_sold,
             (now()::date - COALESCE(ls.last_sold, v.created_at)::date) AS days_idle
        FROM variants v JOIN products p ON p.id = v.product_id
@@ -96,8 +96,8 @@ router.get('/reports/dead-stock', requireAdmin, ah(async (req, res) => {
 router.get('/reports/margin', requireAdmin, ah(async (req, res) => {
   const from = req.query.from || todayISO(), to = req.query.to || todayISO();
   const rows = (await q(
-    `SELECT ii.variant_id, ii.product_name, ii.sku, ii.size, ii.color, ii.hsn_code,
-            sum(ii.qty)::int AS qty, sum(ii.taxable_value) AS revenue, sum(ii.cost_price * ii.qty) AS cost,
+    `SELECT ii.variant_id, ii.product_name, ii.sku, ii.size, ii.color, ii.hsn_code, max(ii.unit) AS unit,
+            sum(ii.qty) AS qty, sum(ii.taxable_value) AS revenue, sum(ii.cost_price * ii.qty) AS cost,
             sum(ii.taxable_value) - sum(ii.cost_price * ii.qty) AS margin
        FROM invoice_items ii JOIN invoices i ON i.id = ii.invoice_id
       WHERE i.status = 'COMPLETED' AND ${DAY('i.created_at')} BETWEEN $1 AND $2
@@ -120,7 +120,7 @@ router.get('/reports/dashboard', ah(async (_req, res) => {
     one(`SELECT count(*) FILTER (WHERE status <> 'DELIVERED')::int AS open,
                 count(*) FILTER (WHERE status <> 'DELIVERED' AND due_date <= $1)::int AS due FROM alterations`, [today]),
     one('SELECT count(*)::int AS n FROM held_bills'),
-    q(`SELECT ii.product_name, sum(ii.qty)::int AS qty FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
+    q(`SELECT ii.product_name, sum(ii.qty) AS qty FROM invoice_items ii JOIN invoices i ON i.id=ii.invoice_id
         WHERE i.status='COMPLETED' AND i.created_at > now() - interval '30 days' GROUP BY 1 HAVING sum(ii.qty) > 0 ORDER BY 2 DESC LIMIT 5`),
   ]);
   res.json({ today: t, week: week.rows.map((r) => ({ ...r, day: String(r.day).slice(0, 10) })), lowStock: lowStock.n, alterations: alt, holds: holds.n, top: top.rows });

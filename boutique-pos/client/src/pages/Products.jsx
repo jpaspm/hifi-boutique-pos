@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, qs } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { inr, useDebounced, useLoad, useStockStream } from '../lib/util.js';
+import { fmtQty, inr, useDebounced, useLoad, useStockStream } from '../lib/util.js';
 import { Badge, Empty, PageHeader } from '../components/ui.jsx';
 
 export default function Products() {
@@ -43,8 +43,8 @@ export default function Products() {
                   <div className="font-medium">{p.name}</div>
                   <div className="text-xs text-stone-500">{p.category} · {p.designCode} · HSN {p.hsnCode} · {p.gstRule === 'APPAREL' ? 'GST by price band' : `GST ${p.variants[0]?.gstRate}%`}</div>
                 </div>
-                <div className="num text-sm">{prices.length > 1 ? `${inr(Math.min(...prices))} – ${inr(Math.max(...prices))}` : inr(prices[0])}</div>
-                <div className="w-28 text-right text-sm">{p.variants.length} variants<div className={`text-xs ${low ? 'font-semibold text-red-600' : 'text-stone-500'}`}>{stock} pcs{low ? ' · low' : ''}</div></div>
+                <div className="num text-sm">{prices.length > 1 ? `${inr(Math.min(...prices))} – ${inr(Math.max(...prices))}` : inr(prices[0])}{p.unit === 'MTR' ? ' /m' : ''}</div>
+                <div className="w-28 text-right text-sm">{p.variants.length} variants<div className={`text-xs ${low ? 'font-semibold text-red-600' : 'text-stone-500'}`}>{p.unit === 'MTR' ? fmtQty(Math.round(stock * 100) / 100, 'MTR') : `${stock} pcs`}{low ? ' · low' : ''}</div></div>
                 <div className="flex gap-1" onClick={(e) => e.stopPropagation()}>
                   <button className="btn-ghost btn-sm" onClick={() => toLabels(p)}>🏷 Labels</button>
                   {isAdmin && <Link className="btn-ghost btn-sm" to={'/products/' + p.id}>Edit</Link>}
@@ -63,7 +63,7 @@ export default function Products() {
                           {isAdmin && <td className="td num text-right">{inr(v.costPrice)}</td>}
                           <td className="td num text-right">{inr(v.mrp)}</td><td className="td num text-right">{inr(v.sellingPrice)}</td>
                           <td className="td num text-right">{p.gstRule === 'APPAREL' ? 'band' : `${v.gstRate}%`}</td>
-                          <td className="td text-right">{s <= v.lowStockThreshold ? <Badge color={s <= 0 ? 'red' : 'amber'}>{s}</Badge> : <span className="num">{s}</span>}</td>
+                          <td className="td text-right">{s <= v.lowStockThreshold ? <Badge color={s <= 0 ? 'red' : 'amber'}>{fmtQty(s, p.unit)}</Badge> : <span className="num">{fmtQty(s, p.unit)}</span>}</td>
                         </tr>
                       );
                     })}</tbody>

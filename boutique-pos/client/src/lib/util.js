@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { getToken } from './api.js';
 
-export { inr, round2, STATES } from '@shared/gst.js';
+export { inr, round2, STATES, fmtQty, normQty, UNITS } from '@shared/gst.js';
+import { fmtQty } from '@shared/gst.js';
 
 export const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
 export const fmtDateTime = (d) => (d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
@@ -100,7 +101,7 @@ export function whatsappLink(bill, settings) {
     `${bill.doc_type === 'SALE' ? 'Invoice' : 'Return/Exchange'}: ${bill.invoice_no}`,
     `Date: ${fmtDateTime(bill.created_at)}`,
     '',
-    ...bill.items.map((i) => `• ${i.product_name}${i.size || i.color ? ` (${[i.size, i.color].filter(Boolean).join('/')})` : ''} × ${i.qty} — ₹${Number(i.line_total).toLocaleString('en-IN')}`),
+    ...bill.items.map((i) => `• ${i.product_name}${i.size || i.color ? ` (${[i.size, i.color].filter(Boolean).join('/')})` : ''} × ${fmtQty(i.qty, i.unit)} — ₹${Number(i.line_total).toLocaleString('en-IN')}`),
     '',
     Number(bill.discount_total) > 0 ? `Discount: ₹${Number(bill.discount_total).toLocaleString('en-IN')}` : null,
     `GST: ₹${(Number(bill.cgst_total) + Number(bill.sgst_total) + Number(bill.igst_total)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`,
