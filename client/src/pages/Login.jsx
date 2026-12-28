@@ -12,7 +12,7 @@ export default function Login() {
     try { await login(f.username, f.password); } catch (ex) { setErr(ex.message); } finally { setBusy(false); }
   };
   return (
-    <div className="grid min-h-screen place-items-center bg-gradient-to-br from-brand-900 via-brand-800 to-stone-900 p-4">
+    <div className="grid min-h-screen place-items-center bg-gradient-to-br from-brand-900 via-brand-800 to-ink p-4">
       <form onSubmit={submit} className="card w-full max-w-sm p-7">
         <div className="mb-6 text-center">
           <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-kesar-500 text-3xl">🧵</div>

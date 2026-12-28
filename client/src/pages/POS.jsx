@@ -122,21 +122,53 @@ export default function POS() {
 
   const items = bill.items;
   return (
-    <div className="-m-4 grid h-[calc(100vh-3rem)] grid-cols-1 lg:-m-6 lg:h-screen lg:grid-cols-[1fr_360px]">
+    <div className="-m-3 grid grid-cols-1 pb-20 sm:-m-4 lg:-m-6 lg:h-screen lg:grid-cols-[1fr_360px] lg:pb-0">
       {/* ---------------------------------------------------------- cart */}
-      <section className="flex min-h-0 flex-col p-4">
+      <section className="flex min-h-0 flex-col p-3 sm:p-4">
         <div className="mb-3 flex items-center gap-2">
           <div className="flex-1"><VariantSearch ref={scanRef} onPick={addVariant} autoFocus big keepFocus placeholder="Scan garment tag or type name / SKU / design code…  (F2)" /></div>
           <button className="btn-ghost" onClick={() => setModal({ type: 'holds' })}>Recall <span className="kbd">F7</span></button>
         </div>
-        <div className="card min-h-0 flex-1 overflow-y-auto">
+        <div className="card min-h-[30vh] flex-1 overflow-y-auto lg:min-h-0">
           {!lines.length ? (
             <Empty>
               <div className="mb-2 text-4xl">🛍️</div>
               Scan a tag to start the bill. Type <span className="kbd">3*</span> before a scan to add 3 pieces.
             </Empty>
           ) : (
-            <table className="w-full text-sm">
+            <>
+            {/* phones: one card per line */}
+            <ul className="divide-y divide-stone-100 md:hidden">
+              {lines.map((l, i) => {
+                const it = items[i];
+                return (
+                  <li key={l.key} className={`p-3 ${i === sel ? 'bg-brand-50' : ''}`} onClick={() => setSel(i)}>
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium text-stone-900">{l.productName}</div>
+                        <div className="text-xs text-stone-500">{[l.size, l.color].filter(Boolean).join(' · ')} · {inr(l.unitPrice)}{l.unit === 'MTR' ? '/m' : ''} · GST {it?.gstRate}%</div>
+                        {(l.qty > l.stock || l.alteration) && <div className="mt-1 flex gap-1">
+                          {l.qty > l.stock && <Badge color="red">Stock {fmtQty(l.stock, l.unit)}</Badge>}
+                          {l.alteration && <Badge color="amber">✂ Alteration</Badge>}</div>}
+                      </div>
+                      <div className="num text-right font-semibold">{inr(it?.lineTotal)}</div>
+                    </div>
+                    <div className="mt-2 flex items-center gap-2">
+                      <button className="h-9 w-9 rounded-lg bg-stone-100 text-lg" onClick={(e) => { e.stopPropagation(); setQty(i, l.qty - step(l)); }}>−</button>
+                      {l.unit === 'MTR'
+                        ? <button className="num h-9 min-w-[4rem] rounded-lg border border-stone-200 px-2 font-semibold" onClick={(e) => { e.stopPropagation(); setModal({ type: 'len', idx: i }); }}>{fmtQty(l.qty, 'MTR')}</button>
+                        : <span className="num w-8 text-center font-semibold">{l.qty}</span>}
+                      <button className="h-9 w-9 rounded-lg bg-stone-100 text-lg" onClick={(e) => { e.stopPropagation(); setQty(i, l.qty + step(l)); }}>+</button>
+                      <button className="btn-ghost btn-sm ml-auto" onClick={(e) => { e.stopPropagation(); setModal({ type: 'disc', idx: i }); }}>
+                        {l.discValue ? (l.discType === 'PCT' ? `${l.discValue}% off` : `${inr(l.discValue)} off`) : '+ Disc'}</button>
+                      <button className={`btn-ghost btn-sm ${l.alteration ? 'text-amber-600' : ''}`} onClick={(e) => { e.stopPropagation(); setModal({ type: 'alt', idx: i }); }}>✂</button>
+                      <button className="btn-ghost btn-sm text-red-600" onClick={(e) => { e.stopPropagation(); remove(i); }}>✕</button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <table className="hidden w-full text-sm md:table">
               <thead className="sticky top-0 z-10 border-b border-stone-200 bg-stone-50">
                 <tr><th className="th w-8">#</th><th className="th">Item</th><th className="th text-right">Price</th><th className="th text-center">Qty</th><th className="th text-right">Disc.</th><th className="th text-right">GST</th><th className="th text-right">Amount</th><th className="th w-20" /></tr>
               </thead>
@@ -183,6 +215,7 @@ export default function POS() {
                 })}
               </tbody>
             </table>
+            </>
           )}
         </div>
         <div className="mt-2 hidden flex-wrap gap-x-4 gap-y-1 text-xs text-stone-500 lg:flex">
@@ -191,7 +224,7 @@ export default function POS() {
       </section>
 
       {/* ---------------------------------------------------------- side panel */}
-      <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto border-l border-stone-200 bg-white p-4">
+      <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto border-stone-200 bg-surface p-3 sm:p-4 lg:border-l">
         <div>
           <div className="label">Customer <span className="kbd">F3</span></div>
           <CustomerBox ref={custRef} customer={customer} onChange={(c) => { setCustomer(c); setPosOverride(''); }} />
@@ -221,10 +254,20 @@ export default function POS() {
           <button className="btn-ghost" disabled={!lines.length} onClick={() => setModal({ type: 'hold' })}>Hold <span className="kbd">F6</span></button>
           <button className="btn-ghost col-span-2 text-red-600" disabled={!lines.length} onClick={() => confirm('Clear this bill?') && clear()}>Clear bill</button>
         </div>
-        <button className="btn-accent mt-auto py-4 text-lg" disabled={!lines.length || bill.grandTotal <= 0} onClick={() => setModal({ type: 'pay' })}>
+        <button className="btn-accent mt-auto hidden py-4 text-lg lg:flex" disabled={!lines.length || bill.grandTotal <= 0} onClick={() => setModal({ type: 'pay' })}>
           Pay {inr(bill.grandTotal)} <span className="kbd">F9</span>
         </button>
       </aside>
+
+      {/* phones: total and Pay always visible, just above the bottom tabs */}
+      <div className="fixed inset-x-0 z-20 flex items-center gap-3 border-t border-stone-200 bg-surface px-3 py-2 shadow-[0_-4px_12px_rgba(0,0,0,.08)] lg:hidden"
+        style={{ bottom: 'calc(3.5rem + env(safe-area-inset-bottom))' }}>
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="text-[11px] text-stone-500">{lines.length} item{lines.length === 1 ? '' : 's'}{bill.discountTotal > 0 ? ` · saved ${inr(bill.discountTotal)}` : ''}</div>
+          <div className="num text-xl font-bold text-stone-900">{inr(bill.grandTotal)}</div>
+        </div>
+        <button className="btn-accent px-6 py-3 text-base" disabled={!lines.length || bill.grandTotal <= 0} onClick={() => setModal({ type: 'pay' })}>Pay</button>
+      </div>
 
       {/* ---------------------------------------------------------- modals */}
       {modal?.type === 'pay' && <PaymentModal due={bill.grandTotal} customer={customer} settings={settings} needsPin={needsPin} onSubmit={pay} onClose={() => setModal(null)} />}

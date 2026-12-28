@@ -40,7 +40,7 @@ export default function Dashboard() {
           </div>
         </div>
       </>}
-      <div className="card mt-4 p-4 text-sm text-stone-600">
+      <div className="card mt-4 hidden p-4 text-sm text-stone-600 lg:block">
         <div className="mb-2 font-semibold text-stone-800">Billing shortcuts</div>
         <div className="flex flex-wrap gap-x-5 gap-y-1">
           {[['F2', 'Scan / search'], ['F3', 'Customer'], ['F6', 'Hold bill'], ['F7', 'Recall bill'], ['F8', 'Bill discount'], ['F9', 'Pay'], ['+ / −', 'Qty of selected line'], ['Del', 'Remove line'], ['3*', 'then scan = qty 3']].map(([k, l]) => <span key={k}><span className="kbd">{k}</span> {l}</span>)}

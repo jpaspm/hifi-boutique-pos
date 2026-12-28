@@ -16,7 +16,22 @@ export default function Customers() {
         actions={<button className="btn-primary" onClick={() => setEdit({ phone: '', name: '', stateCode: '' })}>+ New customer</button>} />
       <input className="input mb-3 max-w-md" placeholder="Search by name or mobile" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
+        <ul className="divide-y divide-stone-100 md:hidden">
+          {(rows || []).map((c) => (
+            <li key={c.id} className="flex items-center gap-3 p-3 active:bg-stone-50" onClick={() => setOpenId(c.id)}>
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">{c.name}</div>
+                <div className="text-xs text-stone-500">{c.phone}{c.preferred_sizes ? ` · size ${c.preferred_sizes}` : ''} · {c.bills} bill{Number(c.bills) === 1 ? '' : 's'}</div>
+              </div>
+              <div className="text-right text-xs">
+                <div className="num text-sm font-semibold">{inr(c.lifetime_value)}</div>
+                {Number(c.due_balance) > 0 && <div className="num font-semibold text-red-700">Due {inr(c.due_balance)}</div>}
+                {Number(c.advance_balance) > 0 && <div className="num text-emerald-700">Adv {inr(c.advance_balance)}</div>}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <table className="hidden w-full text-sm md:table">
           <thead className="border-b border-stone-200 bg-stone-50"><tr><th className="th">Customer</th><th className="th">Sizes</th><th className="th text-right">Bills</th><th className="th text-right">Lifetime</th><th className="th text-right">Points</th><th className="th text-right">Advance</th><th className="th text-right">Khata due</th><th className="th">Last visit</th></tr></thead>
           <tbody className="divide-y divide-stone-100">{(rows || []).map((c) => (
             <tr key={c.id} className="cursor-pointer hover:bg-stone-50" onClick={() => setOpenId(c.id)}>

@@ -85,7 +85,7 @@ const VariantSearch = forwardRef(function VariantSearch({ onPick, placeholder = 
         />
       </div>
       {open && results.length > 0 && (
-        <ul className="absolute z-40 mt-1 max-h-80 w-full overflow-y-auto rounded-lg bg-white py-1 shadow-xl ring-1 ring-stone-200">
+        <ul className="absolute z-40 mt-1 max-h-80 w-full overflow-y-auto rounded-lg bg-surface py-1 shadow-xl ring-1 ring-stone-200">
           {results.map((r, i) => (
             <li key={r.variantId}
               onMouseDown={(e) => { e.preventDefault(); pick(r); }}

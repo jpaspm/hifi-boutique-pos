@@ -25,7 +25,7 @@ export default function Products() {
         actions={isAdmin && <Link className="btn-primary" to="/products/new">+ New product</Link>} />
       <div className="mb-3 flex flex-wrap gap-2">
         <input className="input max-w-sm" placeholder="Search name, design code, SKU or barcode" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className="input w-48" value={category} onChange={(e) => setCategory(e.target.value)}>
+        <select className="input sm:w-48" value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">All categories</option>
           {(cats || []).map((c) => <option key={c.category} value={c.category}>{c.category} ({c.products})</option>)}
         </select>
@@ -39,7 +39,7 @@ export default function Products() {
             <div key={p.id}>
               <div className="flex cursor-pointer flex-wrap items-center gap-3 px-4 py-3 hover:bg-stone-50" onClick={() => setOpen({ ...open, [p.id]: !open[p.id] })}>
                 <span className="w-4 text-stone-400">{open[p.id] ? '▾' : '▸'}</span>
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-[75%] sm:basis-0">
                   <div className="font-medium">{p.name}</div>
                   <div className="text-xs text-stone-500">{p.category} · {p.designCode} · HSN {p.hsnCode} · {p.gstRule === 'APPAREL' ? 'GST by price band' : `GST ${p.variants[0]?.gstRate}%`}</div>
                 </div>

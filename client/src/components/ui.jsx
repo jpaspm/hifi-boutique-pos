@@ -13,7 +13,7 @@ export function Modal({ open = true, title, onClose, children, footer, wide, siz
   if (!open) return null;
   const w = size === 'xl' ? 'max-w-5xl' : wide ? 'max-w-3xl' : 'max-w-lg';
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-stone-900/50 p-4 pt-[6vh]" data-modal onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4 pt-[6vh]" data-modal onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
       <div ref={ref} className={`card w-full ${w} shadow-xl`}>
         <div className="flex items-center justify-between border-b border-stone-200 px-5 py-3">
           <h3 className="text-base font-semibold text-stone-900">{title}</h3>
@@ -87,7 +87,7 @@ export function ToastProvider({ children }) {
       {children}
       <div className="pointer-events-none fixed bottom-4 right-4 z-[60] flex flex-col gap-2">
         {items.map((t) => (
-          <div key={t.id} className={`pointer-events-auto max-w-sm rounded-lg px-4 py-2.5 text-sm font-medium shadow-lg ${t.tone === 'error' ? 'bg-red-600 text-white' : 'bg-stone-900 text-white'}`}>{t.msg}</div>
+          <div key={t.id} className={`pointer-events-auto max-w-sm rounded-lg px-4 py-2.5 text-sm font-medium shadow-lg ${t.tone === 'error' ? 'bg-red-600 text-white' : 'bg-ink text-white'}`}>{t.msg}</div>
         ))}
       </div>
     </ToastCtx.Provider>

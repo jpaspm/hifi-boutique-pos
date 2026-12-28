@@ -82,7 +82,7 @@ export default function PaymentModal({ due, customer, settings, needsPin, onSubm
     </>}>
       <form onSubmit={submit} className="grid gap-5 md:grid-cols-[1fr_220px]">
         <div>
-          <div className="mb-4 flex items-baseline justify-between rounded-xl bg-stone-900 px-4 py-3 text-white">
+          <div className="mb-4 flex items-baseline justify-between rounded-xl bg-ink px-4 py-3 text-white">
             <span className="text-sm text-stone-300">Amount due</span>
             <span className="num text-3xl font-bold">{inr(due)}</span>
           </div>

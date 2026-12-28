@@ -14,9 +14,9 @@ export default function Bills() {
     <div>
       <PageHeader title="Bills" sub="Search, reprint, share on WhatsApp, void or return" />
       <div className="card mb-3 flex flex-wrap items-end gap-3 p-3">
-        <label className="w-40"><span className="label">From</span><input type="date" className="input" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
-        <label className="w-40"><span className="label">To</span><input type="date" className="input" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>
-        <label className="w-40"><span className="label">Type</span>
+        <label className="w-[calc(50%-0.375rem)] sm:w-40"><span className="label">From</span><input type="date" className="input" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
+        <label className="w-[calc(50%-0.375rem)] sm:w-40"><span className="label">To</span><input type="date" className="input" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>
+        <label className="w-[calc(50%-0.375rem)] sm:w-40"><span className="label">Type</span>
           <select className="input" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
             <option value="">All</option><option value="SALE">Sales</option><option value="RETURN">Returns</option><option value="EXCHANGE">Exchanges</option>
           </select></label>
@@ -24,7 +24,19 @@ export default function Bills() {
         <div className="ml-auto text-right text-sm"><div className="text-stone-500">Net total</div><div className="num text-lg font-bold">{inr(total)}</div></div>
       </div>
       <div className="card overflow-x-auto">
-        <table className="w-full text-sm">
+        <ul className="divide-y divide-stone-100 md:hidden">
+          {(rows || []).map((r) => (
+            <li key={r.id} className="flex items-center gap-3 p-3 active:bg-stone-50" onClick={() => setOpen(r.id)}>
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">{r.invoice_no} {r.doc_type !== 'SALE' && <Badge color="amber">{r.doc_type}</Badge>} {r.status === 'VOIDED' && <Badge color="red">VOID</Badge>}</div>
+                <div className="truncate text-xs text-stone-500">{r.customer_name || 'Walk-in'}{r.customer_phone ? ` · ${r.customer_phone}` : ''}</div>
+                <div className="text-xs text-stone-400">{fmtDateTime(r.created_at)} · {r.modes}</div>
+              </div>
+              <div className={`num text-right font-semibold ${r.status === 'VOIDED' ? 'text-stone-400 line-through' : ''}`}>{inr(r.grand_total)}</div>
+            </li>
+          ))}
+        </ul>
+        <table className="hidden w-full text-sm md:table">
           <thead className="border-b border-stone-200 bg-stone-50"><tr><th className="th">Bill no</th><th className="th">Date</th><th className="th">Customer</th><th className="th">Payment</th><th className="th">Cashier</th><th className="th text-right">Amount</th></tr></thead>
           <tbody className="divide-y divide-stone-100">
             {(rows || []).map((r) => (

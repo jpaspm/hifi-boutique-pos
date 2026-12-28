@@ -152,6 +152,15 @@ Tablets on the same Wi-Fi open `http://<pc-ip>:4000`. To keep it running after r
   * A confirmation appears before printing more than 40 labels.
   * Each label is sized 0.3 mm short of the page, so the browser never adds a trailing blank label.
 
+### Themes and phones
+* **🎨 Theme** (sidebar, or the top bar on phones) has 7 colour themes (Maroon, Royal blue, Emerald, Purple, Rani pink, Peacock, Charcoal) and Light / Dark / Auto mode. It's saved on each device. Printouts stay black on white.
+* **On phones and tablets:**
+  * A bottom tab bar (Home, Billing, Bills, Products, More).
+  * Card-style lists for the bill cart, Bills and Customers.
+  * The total and **Pay** button are always visible on the Billing screen.
+  * Larger touch buttons.
+  * No zooming in when you tap a field on an iPhone.
+
 ### Billing screen (scanner-first)
 * The scan box is **always focused**. A scan adds the item, or adds 1 to its quantity if it's already in the cart, with a beep. An unknown code gives a low error beep.
 * Predictive search by name, SKU, design code, colour or size (`chikan white m`). Type `3*` before a scan to add 3 pieces.
