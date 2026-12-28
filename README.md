@@ -141,7 +141,7 @@ Tablets on the same Wi-Fi open `http://<pc-ip>:4000`. To keep it running after r
 ### 80mm bill print darkness and width
 * **Settings → Printing → 80mm bill print** has four settings:
   * **Text darkness:** Normal, Bold (the default) or Extra bold.
-  * **Text size**.
+  * **Text size:** Normal is 11.5 px. Choose Small or Smaller if text is still trimmed.
   * **Print width:** lower it if the right side is cut off.
   * **Space on left:** raise it if the left side is cut off.
 * **Test print** prints arrows at both edges, so you can check the settings.

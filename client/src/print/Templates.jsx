@@ -10,7 +10,7 @@ const PAY_LABEL = { CASH: 'Cash', UPI: 'UPI', CARD: 'Card', CREDIT_NOTE: 'Credit
 /** Darkness, size and width of 80mm bills from Settings → Printing */
 export const receiptProps = (s = {}) => ({
   className: `receipt w-${s.receiptFontWeight || 'BOLD'}`,
-  style: { width: `${Number(s.receiptWidthMm) || 68}mm`, marginLeft: `${Number(s.receiptLeftMm ?? 4)}mm`, fontSize: `${Number(s.receiptFontSize) || 12}px` },
+  style: { width: `${Number(s.receiptWidthMm) || 66}mm`, marginLeft: `${Number(s.receiptLeftMm ?? 4)}mm`, fontSize: `${Number(s.receiptFontSize) || 11.5}px` },
 });
 export const RECEIPT_PAGE = { size: '80mm auto', margin: '0' };
 

@@ -73,11 +73,11 @@ export default function Settings() {
                   <option value="NORMAL">Normal</option><option value="BOLD">Bold (recommended)</option><option value="EXTRA">Extra bold</option>
                 </select></Field>
               <Field label="Text size">
-                <select className="input" value={String(Number(f.receiptFontSize) || 12)} onChange={set('receiptFontSize')}>
-                  {[[11, 'Small'], [12, 'Normal'], [13, 'Large'], [14, 'Extra large']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                <select className="input" value={String(Number(f.receiptFontSize) || 11.5)} onChange={set('receiptFontSize')}>
+                  {[[10.5, 'Smaller'], [11, 'Small'], [11.5, 'Normal'], [12, 'Medium'], [13, 'Large'], [14, 'Extra large']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select></Field>
               <Field label="Print width mm" hint="Lower it if the right side is cut off">
-                <input className="input num" type="number" step="1" min="40" max="80" value={f.receiptWidthMm ?? 68} onChange={set('receiptWidthMm')} /></Field>
+                <input className="input num" type="number" step="1" min="40" max="80" value={f.receiptWidthMm ?? 66} onChange={set('receiptWidthMm')} /></Field>
               <Field label="Space on left mm" hint="Raise it if the left side is cut off">
                 <input className="input num" type="number" step="0.5" min="0" max="12" value={f.receiptLeftMm ?? 4} onChange={set('receiptLeftMm')} /></Field>
             </div>
