@@ -1,4 +1,4 @@
-import { amountInWords, hsnSummary, inr, STATES } from '@shared/gst.js';
+import { amountInWords, fmtQty, hsnSummary, inr, STATES } from '@shared/gst.js';
 import { Barcode } from '../components/Codes.jsx';
 import { fmtDateTime, fmtDate } from '../lib/util.js';
 
@@ -79,7 +79,7 @@ function FragmentRows({ i }) {
   return (
     <>
       <tr><td colSpan={2} className="b">{i.qty < 0 ? '[RETURN] ' : ''}{i.product_name}{i.size || i.color ? ` (${[i.size, i.color].filter(Boolean).join('/')})` : ''}</td></tr>
-      <tr><td>{i.qty} x {n2(i.unit_price)}{Number(i.discount_amount) ? ` - disc ${n2(i.discount_amount)}` : ''}</td><td className="r">{n2(i.line_total)}</td></tr>
+      <tr><td>{fmtQty(i.qty, i.unit)} x {n2(i.unit_price)}{i.unit === 'MTR' ? '/m' : ''}{Number(i.discount_amount) ? ` - disc ${n2(i.discount_amount)}` : ''}</td><td className="r">{n2(i.line_total)}</td></tr>
       <tr><td colSpan={2} style={{ fontSize: 10, paddingBottom: 2 }}>HSN {i.hsn_code} · GST {i.gst_rate}%</td></tr>
     </>
   );
@@ -121,7 +121,7 @@ export function InvoiceA4({ bill, s }) {
           <tr key={i.id}>
             <td className="c">{k + 1}</td>
             <td>{i.qty < 0 && <b>[Returned] </b>}{i.product_name}<br /><span style={{ color: '#555' }}>{[i.size, i.color].filter(Boolean).join(' / ')} · {i.sku}</span></td>
-            <td className="c">{i.hsn_code}</td><td className="r">{i.qty}</td><td className="r">{n2(i.unit_price)}</td><td className="r">{n2(i.discount_amount)}</td>
+            <td className="c">{i.hsn_code}</td><td className="r">{fmtQty(i.qty, i.unit)}</td><td className="r">{n2(i.unit_price)}</td><td className="r">{n2(i.discount_amount)}</td>
             <td className="r">{n2(i.taxable_value)}</td><td className="c">{i.gst_rate}</td>
             {inter ? <td className="r">{n2(i.igst)}</td> : <><td className="r">{n2(i.cgst)}</td><td className="r">{n2(i.sgst)}</td></>}
             <td className="r">{n2(i.line_total)}</td>
@@ -163,18 +163,32 @@ export function InvoiceA4({ bill, s }) {
 }
 
 // ------------------------------------------------------------------------ barcode labels
-/** items: [{ productName, size, color, barcode, mrp, copies }] */
-export function LabelSheet({ items, s }) {
+/**
+ * items: [{ productName, size, color, barcode, mrp, copies }]
+ * skip:    leave this many labels blank at the start (use up a half-used row on a 2-up / 3-up roll)
+ * outline: draw the label border (for a test print on plain receipt paper)
+ */
+export function LabelSheet({ items, s, skip = 0, outline = false }) {
   const w = Number(s.labelWidthMm || 50), h = Number(s.labelHeightMm || 25), cols = Number(s.labelColumns || 1), gap = Number(s.labelGapMm || 0);
+  // For printers without a gap sensor (most receipt printers): each page = one label + the gap below it,
+  // and the print can be nudged up/down to sit centred on the label.
+  const rowGap = Number(s.labelRowGapMm || 0), offset = Number(s.labelOffsetMm || 0);
   const tags = items.flatMap((it) => Array.from({ length: Math.max(0, Number(it.copies) || 0) }, () => it));
+  const cells = [...Array.from({ length: Math.max(0, Math.min(cols - 1, Number(skip) || 0)) }, () => null), ...tags];
   const rows = [];
-  for (let i = 0; i < tags.length; i += cols) rows.push(tags.slice(i, i + cols));
+  for (let i = 0; i < cells.length; i += cols) rows.push(cells.slice(i, i + cols));
   const barH = Math.max(18, (h - 15) * 3.4); // px, leaves room for text lines
+  // 0.3 mm shorter than the page so rounding never spills onto an extra (wasted) blank label
+  const rowH = `calc(${h + rowGap}mm - 0.3mm)`;
   return (
     <div>
       {rows.map((row, r) => (
-        <div key={r} className="label-row" style={{ width: `${cols * w + (cols - 1) * gap}mm`, height: `${h}mm`, gap: `${gap}mm` }}>
-          {row.map((t, k) => <Tag key={k} t={t} s={s} w={w} h={h} barH={barH} />)}
+        <div key={r} className="label-row" style={{ width: `${cols * w + (cols - 1) * gap}mm`, height: rowH, gap: `${gap}mm` }}>
+          {row.map((t, k) => (
+            <div key={k} className={outline ? 'label-outline' : ''} style={{ marginTop: `${offset}mm`, width: `${w}mm`, height: `${h}mm`, flex: 'none' }}>
+              {t && <Tag t={t} s={s} w={w} h={h} barH={barH} />}
+            </div>
+          ))}
         </div>
       ))}
     </div>
@@ -182,13 +196,43 @@ export function LabelSheet({ items, s }) {
 }
 
 export function Tag({ t, s, w = 50, h = 25, barH = 34 }) {
+  if (s.labelStyle === 'JEWELLERY') return <JewelleryTag t={t} s={s} w={w} h={h} />;
   return (
     <div className="tag" style={{ width: `${w}mm`, height: `${h}mm` }}>
       <div className="store">{s.storeName}</div>
       <div className="pname">{t.productName}</div>
       <div className="meta">{[t.size && `Size: ${t.size}`, t.color].filter(Boolean).join(' · ')}</div>
       <Barcode value={t.barcode} format={s.barcodeFormat} height={barH} width={w < 45 ? 1.1 : 1.3} fontSize={9} />
-      <div className="mrp">MRP {inr(t.mrp).replace('.00', '')} <small>(Incl. of all taxes)</small></div>
+      <div className="mrp">MRP {inr(t.mrp).replace('.00', '')}{t.unit === 'MTR' ? ' per metre' : ''} <small>(Incl. of all taxes)</small></div>
+    </div>
+  );
+}
+
+/**
+ * Small tag for jewellery and accessories (e.g. 30 × 15 mm, 25 × 12 mm, 38 × 25 mm hang cards):
+ * design code, barcode, number and MRP. "Print sideways" turns the content 90° for long narrow tags.
+ */
+export function JewelleryTag({ t, s, w = 30, h = 15 }) {
+  const rotate = !!s.labelRotate;
+  const W = rotate ? h : w, H = rotate ? w : h;   // the area the content is laid out in
+  const showStore = H >= 20;
+  const barH = Math.max(10, (H - (showStore ? 11 : 8)) * 3.4);
+  const code = t.designCode || t.sku || t.productName;
+  const sub = [t.size, t.color].filter(Boolean).join(' · ');
+  const inner = (
+    <div className="jtag" style={{ width: `${W}mm`, height: `${H}mm` }}>
+      {showStore && <div className="jstore">{s.storeName}</div>}
+      <div className="jcode">{code}{sub && H >= 14 ? <span className="jsub"> {sub}</span> : null}</div>
+      <Barcode value={t.barcode} format={s.barcodeFormat} height={barH} width={1} fontSize={8} displayValue={false} />
+      <div className="jnum">{t.barcode}</div>
+      <div className="jmrp">MRP {inr(t.mrp).replace('.00', '')}</div>
+    </div>
+  );
+  return (
+    <div style={{ width: `${w}mm`, height: `${h}mm`, position: 'relative', overflow: 'hidden' }}>
+      {rotate
+        ? <div style={{ position: 'absolute', top: 0, left: `${w}mm`, transformOrigin: 'top left', transform: 'rotate(90deg)' }}>{inner}</div>
+        : inner}
     </div>
   );
 }

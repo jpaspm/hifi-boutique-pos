@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import app from './app.js';
+import { describeDb } from './db.js';
 
 const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../client/dist');
 if (fs.existsSync(dist)) {
@@ -12,4 +13,7 @@ if (fs.existsSync(dist)) {
 }
 
 const port = Number(process.env.PORT) || 4000;
-app.listen(port, () => console.log(`Boutique POS on http://localhost:${port}`));
+app.listen(port, () => {
+  console.log(`Boutique POS on http://localhost:${port}`);
+  console.log(`Database: ${describeDb()}`);
+});

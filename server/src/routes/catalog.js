@@ -5,6 +5,7 @@ import { requireAdmin } from '../auth.js';
 import { moveStock } from '../stock.js';
 import { broadcastStock } from '../events.js';
 import { ah, audit, bad, makeSku, nextBarcode } from '../util.js';
+import { normQty } from '../../../shared/gst.js';
 
 export const router = Router();
 
@@ -31,7 +32,7 @@ router.get('/products', ah(async (req, res) => {
   }
   const { rows } = await q(
     `SELECT p.id, p.name, p.category, p.brand, p.design_code AS "designCode", p.hsn_code AS "hsnCode", p.gst_rule AS "gstRule",
-            p.description, p.active, ${VARIANT_JSON} AS variants
+            p.unit, p.description, p.active, ${VARIANT_JSON} AS variants
        FROM products p LEFT JOIN variants v ON v.product_id = p.id AND (v.active OR $${vals.length + 1}::boolean)
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
       GROUP BY p.id ORDER BY p.category, p.name`,
@@ -47,7 +48,7 @@ router.get('/categories', ah(async (_req, res) => {
 router.get('/products/:id', ah(async (req, res) => {
   const { rows } = await q(
     `SELECT p.id, p.name, p.category, p.brand, p.design_code AS "designCode", p.hsn_code AS "hsnCode", p.gst_rule AS "gstRule",
-            p.description, p.active, ${VARIANT_JSON} AS variants
+            p.unit, p.description, p.active, ${VARIANT_JSON} AS variants
        FROM products p LEFT JOIN variants v ON v.product_id = p.id WHERE p.id = $1 GROUP BY p.id`, [req.params.id]);
   if (!rows[0]) throw bad('Product not found');
   res.json(hideCost(req, rows)[0]);
@@ -55,7 +56,7 @@ router.get('/products/:id', ah(async (req, res) => {
 
 const VARIANT_ROW = `v.id AS "variantId", v.sku, v.barcode, v.size, v.color, v.fabric, v.mrp, v.selling_price AS "sellingPrice",
   v.gst_rate AS "gstRate", v.stock, v.low_stock_threshold AS "lowStockThreshold", p.id AS "productId", p.name AS "productName",
-  p.category, p.design_code AS "designCode", p.hsn_code AS "hsnCode", p.gst_rule AS "gstRule"`;
+  p.category, p.design_code AS "designCode", p.hsn_code AS "hsnCode", p.gst_rule AS "gstRule", p.unit`;
 
 /** Exact barcode / SKU lookup — used by the scanner. */
 router.get('/variants/scan/:code', ah(async (req, res) => {
@@ -117,7 +118,8 @@ async function upsertVariants(c, userId, product, variants) {
       const r = await c.query(
         `INSERT INTO variants (product_id, sku, barcode, size, color, fabric, cost_price, mrp, selling_price, gst_rate, low_stock_threshold, active)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`, [product.id, sku, barcode, ...vals]);
-      const opening = Math.trunc(Number(v.openingStock ?? v.stock) || 0);
+      const opening = normQty(Number(v.openingStock ?? v.stock) || 0, product.unit);
+      if (Number.isNaN(opening)) throw bad(product.unit === 'MTR' ? 'Opening stock: up to 2 decimals of a metre' : 'Opening stock must be a whole number');
       if (opening > 0) {
         const stock = await moveStock(c, { variantId: r.rows[0].id, change: opening, type: 'OPENING', note: 'Opening stock', userId });
         changes.push({ variantId: r.rows[0].id, stock });
@@ -133,9 +135,10 @@ router.post('/products', requireAdmin, ah(async (req, res) => {
   if (!b.variants?.length) throw bad('Add at least one variant');
   const { id, changes } = await tx(async (c) => {
     const p = (await c.query(
-      `INSERT INTO products (name, category, brand, design_code, hsn_code, gst_rule, description)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [b.name, b.category, b.brand || null, b.designCode || null, String(b.hsnCode).trim(), b.gstRule === 'APPAREL' ? 'APPAREL' : 'FIXED', b.description || null]
+      `INSERT INTO products (name, category, brand, design_code, hsn_code, gst_rule, unit, description)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      [b.name, b.category, b.brand || null, b.designCode || null, String(b.hsnCode).trim(), b.gstRule === 'APPAREL' ? 'APPAREL' : 'FIXED',
+        b.unit === 'MTR' ? 'MTR' : 'PCS', b.description || null]
     )).rows[0];
     const changes = await upsertVariants(c, req.user.id, p, b.variants);
     await audit(c, req.user.id, 'PRODUCT_CREATE', 'product', p.id, { name: p.name, variants: b.variants.length });
@@ -149,10 +152,10 @@ router.put('/products/:id', requireAdmin, ah(async (req, res) => {
   const b = req.body;
   const changes = await tx(async (c) => {
     const p = (await c.query(
-      `UPDATE products SET name=$2, category=$3, brand=$4, design_code=$5, hsn_code=$6, gst_rule=$7, description=$8, active=$9
+      `UPDATE products SET name=$2, category=$3, brand=$4, design_code=$5, hsn_code=$6, gst_rule=$7, description=$8, active=$9, unit=$10
         WHERE id = $1 RETURNING *`,
       [req.params.id, b.name, b.category, b.brand || null, b.designCode || null, String(b.hsnCode).trim(),
-        b.gstRule === 'APPAREL' ? 'APPAREL' : 'FIXED', b.description || null, b.active !== false]
+        b.gstRule === 'APPAREL' ? 'APPAREL' : 'FIXED', b.description || null, b.active !== false, b.unit === 'MTR' ? 'MTR' : 'PCS']
     )).rows[0];
     if (!p) throw bad('Product not found');
     const changes = await upsertVariants(c, req.user.id, p, b.variants || []);
@@ -169,6 +172,12 @@ const REASONS = ['DAMAGED', 'MISPLACED', 'AUDIT_CORRECTION', 'FOUND', 'OTHER'];
 router.post('/inventory/inward', requireAdmin, ah(async (req, res) => {
   const { supplier, billNo, billDate, notes, items, updateCost } = req.body;
   const rows = (items || []).filter((i) => Number(i.qty) > 0);
+  const units = new Map((await q('SELECT v.id, p.unit FROM variants v JOIN products p ON p.id = v.product_id WHERE v.id = ANY($1::int[])',
+    [rows.map((i) => Number(i.variantId))])).rows.map((r) => [r.id, r.unit]));
+  for (const i of rows) {
+    i.qty = normQty(i.qty, units.get(Number(i.variantId)));
+    if (!(i.qty > 0)) throw bad('Quantities must be whole pieces, or metres with up to 2 decimals');
+  }
   if (!rows.length) throw bad('Add at least one item with quantity');
   const { purchaseId, changes } = await tx(async (c) => {
     const total = rows.reduce((a, i) => a + Number(i.qty) * Number(i.costPrice || 0), 0);
@@ -179,9 +188,9 @@ router.post('/inventory/inward', requireAdmin, ah(async (req, res) => {
     const changes = [];
     for (const i of rows) {
       const cost = Number(i.costPrice) || 0;
-      await c.query('INSERT INTO purchase_items (purchase_id, variant_id, qty, cost_price) VALUES ($1,$2,$3,$4)', [pid, i.variantId, Math.trunc(i.qty), cost]);
+      await c.query('INSERT INTO purchase_items (purchase_id, variant_id, qty, cost_price) VALUES ($1,$2,$3,$4)', [pid, i.variantId, i.qty, cost]);
       if (updateCost !== false && cost > 0) await c.query('UPDATE variants SET cost_price = $2 WHERE id = $1', [i.variantId, cost]);
-      const stock = await moveStock(c, { variantId: i.variantId, change: Math.trunc(i.qty), type: 'INWARD', refType: 'PURCHASE', refId: pid, userId: req.user.id, note: supplier });
+      const stock = await moveStock(c, { variantId: i.variantId, change: i.qty, type: 'INWARD', refType: 'PURCHASE', refId: pid, userId: req.user.id, note: supplier });
       changes.push({ variantId: Number(i.variantId), stock });
     }
     await audit(c, req.user.id, 'STOCK_INWARD', 'purchase', pid, { supplier, billNo, lines: rows.length, total });
@@ -193,14 +202,15 @@ router.post('/inventory/inward', requireAdmin, ah(async (req, res) => {
 
 router.get('/inventory/purchases', requireAdmin, ah(async (_req, res) => {
   res.json((await q(
-    `SELECT pu.*, u.name AS user_name, (SELECT sum(qty)::int FROM purchase_items WHERE purchase_id = pu.id) AS units
+    `SELECT pu.*, u.name AS user_name, (SELECT sum(qty) FROM purchase_items WHERE purchase_id = pu.id) AS units
        FROM purchases pu JOIN users u ON u.id = pu.user_id ORDER BY pu.created_at DESC LIMIT 200`)).rows);
 }));
 
 router.post('/inventory/adjust', requireAdmin, ah(async (req, res) => {
   const { variantId, qtyChange, reason, note } = req.body;
-  const change = Math.trunc(Number(qtyChange));
-  if (!change) throw bad('Enter a non-zero quantity');
+  const unit = (await one('SELECT p.unit FROM variants v JOIN products p ON p.id = v.product_id WHERE v.id = $1', [variantId]))?.unit;
+  const change = normQty(qtyChange, unit);
+  if (!change || Number.isNaN(change)) throw bad(unit === 'MTR' ? 'Enter metres, e.g. -1.5' : 'Enter a whole, non-zero quantity');
   if (!REASONS.includes(reason)) throw bad('Choose a reason');
   const stock = await tx(async (c) => {
     const stock = await moveStock(c, { variantId, change, type: 'ADJUSTMENT', reason, note, userId: req.user.id });
@@ -216,8 +226,19 @@ router.get('/inventory/movements', ah(async (req, res) => {
   if (req.query.variantId) { vals.push(req.query.variantId); where.push(`m.variant_id = $${vals.length}`); }
   if (req.query.type) { vals.push(req.query.type); where.push(`m.move_type = $${vals.length}`); }
   res.json((await q(
-    `SELECT m.*, v.sku, p.name AS product_name, v.size, v.color, u.name AS user_name
+    `SELECT m.*, v.sku, p.name AS product_name, p.unit, v.size, v.color, u.name AS user_name
        FROM stock_movements m JOIN variants v ON v.id = m.variant_id JOIN products p ON p.id = v.product_id
        LEFT JOIN users u ON u.id = m.user_id
       ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY m.created_at DESC, m.id DESC LIMIT 300`, vals)).rows);
+}));
+
+/** Stock levels changed since a point in time: the polling fallback for live stock on Vercel. */
+router.get('/stock/changes', ah(async (req, res) => {
+  const since = req.query.since && !isNaN(Date.parse(req.query.since)) ? req.query.since : null;
+  const now = (await q('SELECT now() AS now')).rows[0].now;
+  if (!since) return res.json({ now, changes: [] });
+  const { rows } = await q(
+    `SELECT DISTINCT v.id AS "variantId", v.stock FROM stock_movements m JOIN variants v ON v.id = m.variant_id
+      WHERE m.created_at > $1::timestamptz`, [since]);
+  res.json({ now, changes: rows });
 }));

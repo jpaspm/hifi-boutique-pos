@@ -16,6 +16,26 @@ export const STATES = {
 
 export const GST_SLABS = [0, 3, 5, 12, 18, 28, 40];
 
+/** Units an item is sold in. Metres allow fractions (1.25 m); pieces are whole numbers. */
+export const UNITS = {
+  PCS: { label: 'pcs', name: 'Pieces', decimals: 0 },
+  MTR: { label: 'm', name: 'Metres', decimals: 2 },
+};
+export const round3 = (n) => Math.round((Number(n) + Number.EPSILON) * 1000) / 1000;
+/** Clean a quantity for a unit: whole numbers for pieces, up to 2 decimals for metres. NaN if invalid. */
+export function normQty(qty, unit = 'PCS') {
+  const n = Number(qty);
+  if (!Number.isFinite(n)) return NaN;
+  const d = (UNITS[unit] || UNITS.PCS).decimals;
+  const f = 10 ** d;
+  const r = Math.round(n * f) / f;
+  return Math.abs(r - n) > 1e-9 ? NaN : r;
+}
+export const fmtQty = (qty, unit = 'PCS') => {
+  const n = Number(qty);
+  return unit === 'MTR' ? `${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })} m` : String(n);
+};
+
 /**
  * Resolve the GST rate for one unit.
  * FIXED   -> the variant's own slab.
@@ -52,7 +72,7 @@ function splitTax(taxable, rate, interstate) {
  */
 export function computeBill({ lines = [], cartDiscount, priceMode = 'INCLUSIVE', interstate = false, settings = {}, extraLines = [] }) {
   const rows = lines.map((l) => {
-    const qty = Math.max(0, Math.trunc(Number(l.qty) || 0));
+    const qty = Math.max(0, round3(Number(l.qty) || 0));
     const gross = round2(Number(l.unitPrice) * qty);
     const lineDisc = lineDiscount(gross, l.discType, l.discValue);
     return { ...l, qty, gross, lineDisc, afterLine: round2(gross - lineDisc) };
@@ -123,7 +143,7 @@ export function returnLine(orig, qty) {
   return {
     origItemId: orig.id, variantId: orig.variant_id, qty: -qty,
     productName: orig.product_name, sku: orig.sku, barcode: orig.barcode, hsnCode: orig.hsn_code,
-    size: orig.size, color: orig.color, mrp: Number(orig.mrp), unitPrice: Number(orig.unit_price),
+    size: orig.size, color: orig.color, unit: orig.unit || 'PCS', mrp: Number(orig.mrp), unitPrice: Number(orig.unit_price),
     costPrice: Number(orig.cost_price), gstRate: Number(orig.gst_rate),
     gross: neg(Number(orig.unit_price) * Number(orig.qty)),
     discountAmount: neg(orig.discount_amount),
@@ -140,7 +160,7 @@ export function hsnSummary(items) {
     const rate = Number(it.gstRate ?? it.gst_rate);
     const k = `${hsn}|${rate}`;
     const e = map.get(k) || { hsn, rate, qty: 0, taxable: 0, cgst: 0, sgst: 0, igst: 0 };
-    e.qty += Number(it.qty);
+    e.qty = round3(e.qty + Number(it.qty));
     e.taxable = round2(e.taxable + Number(it.taxableValue ?? it.taxable_value));
     e.cgst = round2(e.cgst + Number(it.cgst));
     e.sgst = round2(e.sgst + Number(it.sgst));

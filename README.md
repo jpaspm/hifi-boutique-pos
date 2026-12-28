@@ -46,7 +46,7 @@ STORE_TZ=Asia/Kolkata
 npm install            # installs server + client (npm workspaces)
 npm run db:init        # creates tables + sample boutique, customers and 2 weeks of bills
 ```
-Use `npm run db:init -- --bare` instead to start empty, with only the settings row and two users. ⚠️ `db:init` **drops and recreates** the schema, so never run it on a live database.
+Use `npm run db:empty` instead to start empty, with only the settings row and two users. ⚠️ `db:init` **drops and recreates** the schema, so never run it on a live database.
 
 ### Step 4: Run
 ```bash
@@ -81,7 +81,7 @@ Open **http://localhost:5173** and sign in:
    For daily use, run `npm run build` once, then `npm start` and open **http://localhost:4000**.
 5. If PowerShell says *"running scripts is disabled"* when you run `npm`, run this once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 6. **Tablets or other counters:** the first time the server starts, Windows Firewall asks whether to allow Node.js. Tick **Private networks** and allow it. Other devices then open `http://<laptop-ip>:4000` (find the IP with `ipconfig`).
-7. **Start automatically at boot:** `npm i -g pm2 pm2-windows-startup`, then `pm2-startup install`, then `pm2 start src/index.js --name pos --cwd server`, then `pm2 save`. Alternatively, put a shortcut to a `.bat` file containing `cd /d C:\boutique-pos && npm start` in the `shell:startup` folder.
+7. **Start automatically at boot:** `npm i -g pm2 pm2-windows-startup`, then `pm2-startup install`, then `cd C:\boutique-pos\server` and `pm2 start src/index.js --name pos`, then `pm2 save`. Alternatively, put a shortcut to a `.bat` file containing `cd /d C:\boutique-pos && npm start` in the `shell:startup` folder.
 8. **Nightly backup** (Task Scheduler or by hand): `"C:\Program Files\PostgreSQL\16\bin\pg_dump.exe" -U pos boutique_pos > D:\backup\pos.sql`. Change `16` to your PostgreSQL version.
 9. **Laptop power:** set *Settings → System → Power → Screen and sleep* so it doesn't sleep while plugged in. If it sleeps, tablets lose their connection.
 
@@ -102,17 +102,25 @@ Vercel runs the Express API as a single serverless function (`api/index.js`) and
 5. Open `https://<your-project>.vercel.app`, sign in, and **change the default passwords and PIN**.
 
 **Differences on Vercel:**
-* **Live stock push is turned off.** Serverless functions can't hold long connections, so other screens update when you reload or search. Billing still blocks overselling, because stock is always checked on the server.
+* **Live stock refreshes every 10 seconds** instead of instantly, because serverless functions can't hold a live connection. Billing still blocks overselling, because stock is always checked on the server.
+* **Check the database connection** at `https://<your-site>.vercel.app/api/health?db=1`. It should say `"database":"connected"` and `"tables":"present"`.
 * Each request has a 30-second limit and there may be a short delay after the app has been idle. Neither matters for normal billing.
 * Scanners, printing, UPI QR codes and WhatsApp sharing all work the same, because they run in the browser.
 * The free Supabase tier can pause a project after a period of inactivity. Resume it from the Supabase dashboard.
+
+### Upgrading an existing database (keeps your data)
+New versions may need database changes. After replacing the project files, run:
+```bash
+npm run db:migrate
+```
+It applies everything in `server/db/migrations/` and is safe to run more than once. For Supabase, you can instead paste each migration file into the **SQL Editor** and click **Run**.
 
 ### Production (one shop PC acting as server)
 ```bash
 npm run build          # builds the React app into client/dist
 npm start              # Express serves the API and the app on http://<pc-ip>:4000
 ```
-Tablets on the same Wi-Fi open `http://<pc-ip>:4000`. To keep it running after reboots, use `pm2` (`npm i -g pm2 && pm2 start "npm start" --name pos && pm2 save && pm2 startup`) or a Windows service wrapper such as NSSM. Back up the database every night with `pg_dump` (Supabase does this for you).
+Tablets on the same Wi-Fi open `http://<pc-ip>:4000`. To keep it running after reboots, use `pm2` (`npm i -g pm2`, then from the `server` folder `pm2 start src/index.js --name pos && pm2 save && pm2 startup`) or a Windows service wrapper such as NSSM. Back up the database every night with `pg_dump` (Supabase does this for you).
 
 ---
 
@@ -125,11 +133,24 @@ Tablets on the same Wi-Fi open `http://<pc-ip>:4000`. To keep it running after r
 * **Barcodes** are valid EAN-13 numbers in the in-store range `29xxxxxxxxxxx`, so they scan as both EAN-13 and Code128.
 * **Inventory:** bulk stock inward (purchase log with supplier and bill number, updates cost), manual adjustment with a required reason (Damaged, Misplaced, Audit correction, Found, Other), and full movement history.
 
+### Fabric sold by the metre
+* Set **Sold by: Metres (fabric)** on a product. Prices are per metre and stock is kept in metres.
+* At billing, scanning the roll's tag asks for the length (quick buttons for 0.5, 1, 1.25, 1.5 m and so on), or type `1.25*` before the scan.
+* Lengths go up to 2 decimals. Returns, stock inward, adjustments, reports and bills all show metres ("1.25 m x 299.00/m").
+
 ### Barcode label studio
 * Queue any items, set the number of copies (or "copies = stock in hand") and print.
+* **Two tag layouts:** *Garment* (store name, product, size and colour, barcode, MRP) and *Jewellery / small* (design code, barcode, number, MRP) for jewellery and accessories, with presets for 30 × 15, 25 × 12, 2-up and 38 × 25 hang cards, and a **Print sideways** option for long narrow tags.
 * Presets for 50 × 25 mm 1-up and 2-up, 38 × 25 mm 2-up, 40 × 30 mm and 50 × 38 mm, plus fully custom size, columns and gap.
 * Each tag shows store name, product, size and colour, the barcode and number, and **MRP ₹X (Incl. of all taxes)**.
 * The browser print dialog opens with `@page` set to the exact label size. See `docs/HARDWARE.md`.
+* **Printers without a gap sensor** (receipt / 2-in-1 printers such as the Posiflow KP-307): *Fine-tune for this printer* sets the gap between labels and moves the print up or down. It is saved on each computer.
+* **Saving labels:**
+  * **Test print (1 row)** prints one row with the label border, so you can check alignment on plain receipt paper first.
+  * **Stock inward** opens the label screen with one label per piece received.
+  * On 2-up and 3-up rolls, **Skip labels at start** uses up a half-used row, and a warning offers to fill an empty last row.
+  * A confirmation appears before printing more than 40 labels.
+  * Each label is sized 0.3 mm short of the page, so the browser never adds a trailing blank label.
 
 ### Billing screen (scanner-first)
 * The scan box is **always focused**. A scan adds the item, or adds 1 to its quantity if it's already in the cart, with a beep. An unknown code gives a low error beep.

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { getToken } from './api.js';
 
-export { inr, round2, STATES } from '@shared/gst.js';
+export { inr, round2, STATES, fmtQty, normQty, UNITS } from '@shared/gst.js';
+import { fmtQty } from '@shared/gst.js';
 
 export const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
 export const fmtDateTime = (d) => (d ? new Date(d).toLocaleString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
@@ -33,14 +34,37 @@ export function useDebounced(value, ms = 180) {
   return v;
 }
 
-/** Live stock updates pushed by the server (Server-Sent Events). */
+/**
+ * Live stock updates. Uses Server-Sent Events where the server supports them (shop laptop).
+ * On Vercel the server answers 204, the stream closes, and this falls back to asking for
+ * changes every 10 seconds.
+ */
 export function useStockStream(onChange) {
   const cb = useRef(onChange);
   cb.current = onChange;
   useEffect(() => {
+    let timer = null;
+    let since = null;
+    let stopped = false;
+    const poll = async () => {
+      try {
+        const r = await fetch('/api/stock/changes' + (since ? '?since=' + encodeURIComponent(since) : ''), {
+          headers: { Authorization: 'Bearer ' + (getToken() || '') },
+        });
+        if (r.ok) {
+          const d = await r.json();
+          if (since && d.changes.length) cb.current(d.changes);
+          since = d.now;
+        }
+      } catch { /* offline: try again next time */ }
+      if (!stopped) timer = setTimeout(poll, 10000);
+    };
     const es = new EventSource('/api/events?token=' + encodeURIComponent(getToken() || ''));
     es.addEventListener('stock', (e) => { try { cb.current(JSON.parse(e.data)); } catch { /* ignore */ } });
-    return () => es.close();
+    es.onerror = () => {
+      if (es.readyState === EventSource.CLOSED && !timer && !stopped) { es.close(); poll(); }
+    };
+    return () => { stopped = true; es.close(); clearTimeout(timer); };
   }, []);
 }
 
@@ -77,7 +101,7 @@ export function whatsappLink(bill, settings) {
     `${bill.doc_type === 'SALE' ? 'Invoice' : 'Return/Exchange'}: ${bill.invoice_no}`,
     `Date: ${fmtDateTime(bill.created_at)}`,
     '',
-    ...bill.items.map((i) => `• ${i.product_name}${i.size || i.color ? ` (${[i.size, i.color].filter(Boolean).join('/')})` : ''} × ${i.qty} — ₹${Number(i.line_total).toLocaleString('en-IN')}`),
+    ...bill.items.map((i) => `• ${i.product_name}${i.size || i.color ? ` (${[i.size, i.color].filter(Boolean).join('/')})` : ''} × ${fmtQty(i.qty, i.unit)} — ₹${Number(i.line_total).toLocaleString('en-IN')}`),
     '',
     Number(bill.discount_total) > 0 ? `Discount: ₹${Number(bill.discount_total).toLocaleString('en-IN')}` : null,
     `GST: ₹${(Number(bill.cgst_total) + Number(bill.sgst_total) + Number(bill.igst_total)).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`,

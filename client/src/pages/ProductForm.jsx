@@ -15,7 +15,7 @@ const HSN = [
 const SIZE_PRESETS = [['XS–XXL', 'XS, S, M, L, XL, XXL'], ['S–XL', 'S, M, L, XL'], ['Free Size', 'Free Size'], ['Blouse 32–42', '32, 34, 36, 38, 40, 42'], ['Kids', '2-3Y, 4-5Y, 6-7Y, 8-9Y'], ['Footwear', '4, 5, 6, 7, 8, 9']];
 const SLABS = [0, 3, 5, 12, 18, 28, 40];
 
-const blank = { name: '', category: '', brand: '', designCode: '', hsnCode: '', gstRule: 'APPAREL', description: '', active: true, variants: [] };
+const blank = { name: '', category: '', brand: '', designCode: '', hsnCode: '', gstRule: 'APPAREL', unit: 'PCS', description: '', active: true, variants: [] };
 
 export default function ProductForm() {
   const { id } = useParams();
@@ -73,8 +73,17 @@ export default function ProductForm() {
           ? `Ready-made apparel & footwear: ${settings.apparelLowRate}% when the price per piece is up to ₹${settings.apparelThreshold}, ${settings.apparelHighRate}% above — worked out per item after discount.`
           : 'Fixed slab per variant (sarees / fabric 5%, imitation jewellery 3%, etc.).'}>
           <select className="input" value={p.gstRule} onChange={set('gstRule')}>
-            <option value="APPAREL">Apparel / footwear — rate by price band</option>
+            <option value="APPAREL" disabled={p.unit === 'MTR'}>Apparel / footwear — rate by price band</option>
             <option value="FIXED">Fixed GST slab</option>
+          </select>
+        </Field>
+        <Field label="Sold by" hint={p.unit === 'MTR' ? 'Fabric cut from a roll: prices are per metre and stock is in metres (e.g. 1.25 m).' : 'Each piece is sold whole.'}>
+          <select className="input" value={p.unit || 'PCS'} onChange={(e) => {
+            const unit = e.target.value;
+            setP({ ...p, unit, gstRule: unit === 'MTR' ? 'FIXED' : p.gstRule });
+            if (unit === 'MTR' && !p.variants.length) setGen({ ...gen, sizes: '', gstRate: 5, lowStockThreshold: 5 });
+          }}>
+            <option value="PCS">Pieces</option><option value="MTR">Metres (fabric)</option>
           </select>
         </Field>
         <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={p.active} onChange={set('active')} /> Active (visible in billing)</label>
@@ -83,16 +92,16 @@ export default function ProductForm() {
       <div className="card mt-4 p-4">
         <div className="mb-3 font-semibold">Generate variants</div>
         <div className="grid gap-3 md:grid-cols-4">
-          <Field label="Sizes (comma separated)" className="md:col-span-2" hint={<span className="flex flex-wrap gap-1">{SIZE_PRESETS.map(([l, v]) => <button key={l} type="button" className="btn-ghost btn-sm" onClick={() => setGen({ ...gen, sizes: v })}>{l}</button>)}</span>}>
+          <Field label={p.unit === 'MTR' ? 'Sizes (leave empty for fabric)' : 'Sizes (comma separated)'} className="md:col-span-2" hint={<span className="flex flex-wrap gap-1">{SIZE_PRESETS.map(([l, v]) => <button key={l} type="button" className="btn-ghost btn-sm" onClick={() => setGen({ ...gen, sizes: v })}>{l}</button>)}</span>}>
             <input className="input" value={gen.sizes} onChange={(e) => setGen({ ...gen, sizes: e.target.value })} /></Field>
           <Field label="Colours" className="md:col-span-2"><input className="input" value={gen.colors} onChange={(e) => setGen({ ...gen, colors: e.target.value })} placeholder="Rani Pink, Teal" /></Field>
           <Field label="Fabric"><input className="input" value={gen.fabric} onChange={(e) => setGen({ ...gen, fabric: e.target.value })} /></Field>
-          <Field label="Cost price"><input className="input num" value={gen.costPrice} onChange={(e) => setGen({ ...gen, costPrice: e.target.value })} /></Field>
-          <Field label="MRP"><input className="input num" value={gen.mrp} onChange={(e) => setGen({ ...gen, mrp: e.target.value })} /></Field>
-          <Field label="Selling price"><input className="input num" value={gen.sellingPrice} onChange={(e) => setGen({ ...gen, sellingPrice: e.target.value })} placeholder="= MRP" /></Field>
+          <Field label={p.unit === 'MTR' ? 'Cost per metre' : 'Cost price'}><input className="input num" value={gen.costPrice} onChange={(e) => setGen({ ...gen, costPrice: e.target.value })} /></Field>
+          <Field label={p.unit === 'MTR' ? 'MRP per metre' : 'MRP'}><input className="input num" value={gen.mrp} onChange={(e) => setGen({ ...gen, mrp: e.target.value })} /></Field>
+          <Field label={p.unit === 'MTR' ? 'Selling price per metre' : 'Selling price'}><input className="input num" value={gen.sellingPrice} onChange={(e) => setGen({ ...gen, sellingPrice: e.target.value })} placeholder="= MRP" /></Field>
           {!apparel && <Field label="GST slab %"><select className="input" value={gen.gstRate} onChange={(e) => setGen({ ...gen, gstRate: Number(e.target.value) })}>{SLABS.map((s) => <option key={s}>{s}</option>)}</select></Field>}
-          <Field label="Low-stock alert at"><input className="input num" value={gen.lowStockThreshold} onChange={(e) => setGen({ ...gen, lowStockThreshold: e.target.value })} /></Field>
-          <Field label="Opening stock each"><input className="input num" value={gen.openingStock} onChange={(e) => setGen({ ...gen, openingStock: e.target.value })} /></Field>
+          <Field label={p.unit === 'MTR' ? 'Low-stock alert at (m)' : 'Low-stock alert at'}><input className="input num" value={gen.lowStockThreshold} onChange={(e) => setGen({ ...gen, lowStockThreshold: e.target.value })} /></Field>
+          <Field label={p.unit === 'MTR' ? 'Metres on each roll' : 'Opening stock each'}><input className="input num" value={gen.openingStock} onChange={(e) => setGen({ ...gen, openingStock: e.target.value })} /></Field>
           <div className="flex items-end"><button className="btn-accent w-full" onClick={generate}>+ Add variants</button></div>
         </div>
       </div>

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { usePrint } from '../lib/print.jsx';
-import { fmtDateTime, inr, useLoad, whatsappLink } from '../lib/util.js';
+import { fmtDateTime, fmtQty, inr, useLoad, whatsappLink } from '../lib/util.js';
 import { CreditNoteSlip, InvoiceA4, Receipt80 } from '../print/Templates.jsx';
 import { Badge, Modal, PromptModal, useToast } from './ui.jsx';
 
@@ -64,7 +64,7 @@ export default function BillView({ id, onClose, done, onNew }) {
               <tbody className="divide-y divide-stone-100">{bill.items.map((i) => (
                 <tr key={i.id} className={i.qty < 0 ? 'bg-amber-50/60' : ''}>
                   <td className="td">{i.qty < 0 && <Badge color="amber" className="mr-1">Return</Badge>}{i.product_name}<div className="text-xs text-stone-500">{[i.size, i.color].filter(Boolean).join(' / ')} · {i.sku} · HSN {i.hsn_code}</div></td>
-                  <td className="td num text-right">{i.qty}{i.returned_qty > 0 && <div className="text-[10px] text-amber-700">{i.returned_qty} returned</div>}</td>
+                  <td className="td num text-right">{fmtQty(i.qty, i.unit)}{i.returned_qty > 0 && <div className="text-[10px] text-amber-700">{fmtQty(i.returned_qty, i.unit)} returned</div>}</td>
                   <td className="td num text-right">{inr(i.unit_price)}</td><td className="td num text-right">{Number(i.discount_amount) ? inr(i.discount_amount) : '—'}</td>
                   <td className="td num text-right">{i.gst_rate}%</td><td className="td num text-right font-medium">{inr(i.line_total)}</td>
                 </tr>))}

@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { api } from '../lib/api.js';
-import { beep, inr, useDebounced } from '../lib/util.js';
+import { beep, fmtQty, inr, useDebounced } from '../lib/util.js';
 import { useToast } from './ui.jsx';
 
 /**
@@ -37,7 +37,7 @@ const VariantSearch = forwardRef(function VariantSearch({ onPick, placeholder = 
     return () => clearInterval(t);
   }, [keepFocus]);
 
-  const pick = (v, qty = 1) => { onPick(v, qty); setText(''); setResults([]); setOpen(false); };
+  const pick = (v, qty = 1, given = false) => { onPick(v, qty, given); setText(''); setResults([]); setOpen(false); };
 
   const onKeyDown = async (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setHi((h) => Math.min(h + 1, results.length - 1)); return; }
@@ -47,16 +47,16 @@ const VariantSearch = forwardRef(function VariantSearch({ onPick, placeholder = 
     e.preventDefault();
     const raw = text.trim();
     if (!raw) return;
-    const m = raw.match(/^(\d{1,3})\*(.+)$/);
+    const m = raw.match(/^(\d{1,3}(?:\.\d{1,2})?)\*(.+)$/);
     const qty = m ? Number(m[1]) : 1;
     const code = (m ? m[2] : raw).trim();
-    if (open && results.length && hi > 0) return pick(results[hi], qty);
+    if (open && results.length && hi > 0) return pick(results[hi], qty, !!m);
     try {
       const v = await api.get('/variants/scan/' + encodeURIComponent(code));
       beep(true);
-      pick(v, qty);
+      pick(v, qty, !!m);
     } catch {
-      if (results.length) return pick(results[hi] || results[0], qty);
+      if (results.length) return pick(results[hi] || results[0], qty, !!m);
       beep(false);
       toast(`No item found for "${code}"`, 'error');
       setText('');
@@ -96,8 +96,8 @@ const VariantSearch = forwardRef(function VariantSearch({ onPick, placeholder = 
                 <div className="truncate text-xs text-stone-500">{[r.size, r.color].filter(Boolean).join(' · ')} — {r.sku}</div>
               </div>
               <div className="shrink-0 text-right">
-                <div className="num font-semibold">{inr(r.sellingPrice)}</div>
-                <div className={`text-xs ${r.stock > 0 ? 'text-emerald-600' : 'text-red-600'}`}>{r.stock} in stock</div>
+                <div className="num font-semibold">{inr(r.sellingPrice)}{r.unit === 'MTR' ? '/m' : ''}</div>
+                <div className={`text-xs ${r.stock > 0 ? 'text-emerald-600' : 'text-red-600'}`}>{fmtQty(r.stock, r.unit)} in stock</div>
               </div>
             </li>
           ))}

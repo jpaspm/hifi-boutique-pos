@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { computeBill, returnLine } from '@shared/gst.js';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { beep, fmtDateTime, inr } from '../lib/util.js';
+import { beep, fmtDateTime, fmtQty, inr, normQty } from '../lib/util.js';
 import VariantSearch from '../components/VariantSearch.jsx';
 import PaymentModal from '../components/PaymentModal.jsx';
 import BillView from '../components/BillView.jsx';
@@ -47,7 +47,7 @@ export default function Returns() {
   };
 
   const returnable = (bill?.items || []).filter((i) => i.qty > 0);
-  const retLines = returnable.filter((i) => Number(retQty[i.id]) > 0).map((i) => returnLine(i, Number(retQty[i.id])));
+  const retLines = returnable.filter((i) => normQty(retQty[i.id], i.unit) > 0).map((i) => returnLine(i, normQty(retQty[i.id], i.unit)));
   const calc = useMemo(() => computeBill({
     lines: newLines, priceMode: settings.priceMode, interstate: !!bill?.is_interstate, settings, extraLines: retLines,
   }), [newLines, retLines, settings, bill]); // eslint-disable-line
@@ -56,9 +56,9 @@ export default function Returns() {
   const net = calc.grandTotal;
 
   const addNew = (v, qty = 1) => setNewLines((ls) => {
-    const i = ls.findIndex((l) => l.variantId === v.variantId);
+    const i = v.unit === 'MTR' ? -1 : ls.findIndex((l) => l.variantId === v.variantId);
     if (i >= 0) return ls.map((l, j) => (j === i ? { ...l, qty: l.qty + qty } : l));
-    return [...ls, { variantId: v.variantId, productName: v.productName, sku: v.sku, size: v.size, color: v.color, unitPrice: Number(v.sellingPrice), qty, gstRule: v.gstRule, gstRate: Number(v.gstRate), hsnCode: v.hsnCode, stock: v.stock }];
+    return [...ls, { variantId: v.variantId, productName: v.productName, sku: v.sku, size: v.size, color: v.color, unitPrice: Number(v.sellingPrice), qty, unit: v.unit || 'PCS', gstRule: v.gstRule, gstRate: Number(v.gstRate), hsnCode: v.hsnCode, stock: v.stock }];
   });
 
   const submit = async (payload = {}) => {
@@ -67,7 +67,7 @@ export default function Returns() {
       const r = await api.post('/returns', {
         originalInvoiceId: bill.id, notes,
         returnItems: Object.entries(retQty).filter(([, q]) => Number(q) > 0).map(([itemId, qty]) => ({ itemId: Number(itemId), qty: Number(qty) })),
-        newLines: newLines.map((l) => ({ variantId: l.variantId, qty: l.qty })),
+        newLines: newLines.map((l) => ({ variantId: l.variantId, qty: normQty(l.qty, l.unit) })),
         refundMode, voucherExpiry: ['CREDIT_NOTE', 'GIFT_VOUCHER'].includes(refundMode) ? expiry : null,
         ...payload,
       });
@@ -108,15 +108,16 @@ export default function Returns() {
               <table className="w-full text-sm">
                 <thead className="bg-stone-50"><tr><th className="th">Item</th><th className="th text-right">Paid / pc</th><th className="th text-center">Sold</th><th className="th text-center">Return qty</th></tr></thead>
                 <tbody className="divide-y divide-stone-100">{returnable.map((i) => {
-                  const left = i.qty - i.returned_qty;
+                  const left = Math.round((i.qty - i.returned_qty) * 1000) / 1000;
+                  const metres = i.unit === 'MTR';
                   return (
                     <tr key={i.id}>
                       <td className="td">{i.product_name}<div className="text-xs text-stone-500">{[i.size, i.color].filter(Boolean).join(' / ')} · {i.sku}</div></td>
-                      <td className="td num text-right">{inr(i.line_total / i.qty)}</td>
-                      <td className="td text-center">{i.qty}{i.returned_qty > 0 && <div className="text-[10px] text-amber-700">{i.returned_qty} already returned</div>}</td>
+                      <td className="td num text-right">{inr(i.line_total / i.qty)}{metres ? '/m' : ''}</td>
+                      <td className="td text-center">{fmtQty(i.qty, i.unit)}{i.returned_qty > 0 && <div className="text-[10px] text-amber-700">{fmtQty(i.returned_qty, i.unit)} already returned</div>}</td>
                       <td className="td text-center">
                         <input type="number" min={0} max={left} disabled={!left || bill.status !== 'COMPLETED'} className="input mx-auto w-20 text-center"
-                          value={retQty[i.id] || ''} placeholder="0" onChange={(e) => setRetQty({ ...retQty, [i.id]: Math.min(left, Math.max(0, parseInt(e.target.value || '0', 10))) })} />
+                          step={metres ? 0.05 : 1} value={retQty[i.id] || ''} placeholder={metres ? '0.00' : '0'} onChange={(e) => setRetQty({ ...retQty, [i.id]: Math.min(left, Math.max(0, (metres ? parseFloat : parseInt)(e.target.value || '0', 10))) })} />
                       </td>
                     </tr>
                   );
@@ -131,7 +132,10 @@ export default function Returns() {
                 <table className="mt-3 w-full text-sm"><tbody className="divide-y divide-stone-100">{newLines.map((l, k) => (
                   <tr key={l.variantId}>
                     <td className="td">{l.productName}<div className="text-xs text-stone-500">{[l.size, l.color].filter(Boolean).join(' / ')} · {l.sku}</div></td>
-                    <td className="td text-center">× {l.qty}</td>
+                    <td className="td text-center">{l.unit === 'MTR'
+                      ? <span className="inline-flex items-center gap-1"><input className="input num w-20 py-1 text-center" inputMode="decimal" value={l.qty}
+                          onChange={(e) => setNewLines(newLines.map((x, j) => (j === k ? { ...x, qty: e.target.value.replace(/[^\d.]/g, '') } : x)))} /> m</span>
+                      : `× ${l.qty}`}</td>
                     <td className="td num text-right">{inr(calc.items[k]?.lineTotal)}</td>
                     <td className="td text-right"><button className="text-stone-400 hover:text-red-600" onClick={() => setNewLines(newLines.filter((_, j) => j !== k))}>✕</button></td>
                   </tr>))}</tbody></table>

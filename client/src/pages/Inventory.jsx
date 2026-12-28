@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api.js';
-import { fmtDate, fmtDateTime, inr, todayISO, useLoad } from '../lib/util.js';
+import { fmtDate, fmtDateTime, fmtQty, inr, todayISO, useLoad } from '../lib/util.js';
 import VariantSearch from '../components/VariantSearch.jsx';
 import { Badge, Empty, Field, PageHeader, Tabs, useToast } from '../components/ui.jsx';
 
@@ -30,7 +30,7 @@ function LowStock() {
         <tbody className="divide-y divide-stone-100">{(rows || []).map((r) => (
           <tr key={r.id}><td className="td">{r.product_name}<div className="text-xs text-stone-500">{r.category} · {[r.size, r.color].filter(Boolean).join(' / ')}</div></td>
             <td className="td font-mono text-xs">{r.sku}</td><td className="td num text-right">{r.low_stock_threshold}</td>
-            <td className="td text-right"><Badge color={r.stock <= 0 ? 'red' : 'amber'}>{r.stock}</Badge></td></tr>))}</tbody>
+            <td className="td text-right"><Badge color={r.stock <= 0 ? 'red' : 'amber'}>{fmtQty(r.stock, r.unit)}</Badge></td></tr>))}</tbody>
       </table>
       {rows && !rows.length && <Empty>Everything is above its alert level. 🎉</Empty>}
       {rows?.length > 0 && <div className="border-t border-stone-100 p-3"><button className="btn-ghost btn-sm" onClick={() => nav('/labels', { state: { variantIds: rows.map((r) => r.id) } })}>🏷 Open these in label printing</button></div>}
@@ -40,18 +40,30 @@ function LowStock() {
 
 function Inward({ onDone }) {
   const toast = useToast();
+  const nav = useNavigate();
+  const [printLabels, setPrintLabels] = useState(true);
   const [head, setHead] = useState({ supplier: '', billNo: '', billDate: todayISO(), notes: '' });
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
   const add = (v, qty = 1) => setItems((xs) => {
     const i = xs.findIndex((x) => x.variantId === v.variantId);
     if (i >= 0) return xs.map((x, j) => (j === i ? { ...x, qty: Number(x.qty) + qty } : x));
-    return [...xs, { variantId: v.variantId, label: `${v.productName} — ${[v.size, v.color].filter(Boolean).join(' / ')}`, sku: v.sku, stock: v.stock, qty, costPrice: '' }];
+    return [...xs, { variantId: v.variantId, label: `${v.productName} — ${[v.size, v.color].filter(Boolean).join(' / ')}`, sku: v.sku, stock: v.stock, unit: v.unit || 'PCS', qty, costPrice: '' }];
   });
   const total = items.reduce((a, i) => a + Number(i.qty || 0) * Number(i.costPrice || 0), 0);
   const save = async () => {
     setBusy(true);
-    try { await api.post('/inventory/inward', { ...head, items }); toast(`Stock added — ${items.reduce((a, i) => a + Number(i.qty), 0)} pcs`); setItems([]); onDone(); }
+    try {
+      await api.post('/inventory/inward', { ...head, items });
+      toast(`Stock added — ${items.length} item${items.length > 1 ? 's' : ''}`);
+      if (printLabels) {
+        // One label per piece received (a fabric roll gets one label)
+        const copies = Object.fromEntries(items.map((it) => [it.variantId, it.unit === 'MTR' ? 1 : Math.max(0, Math.round(Number(it.qty) || 0))]));
+        nav('/labels', { state: { variantIds: items.map((it) => it.variantId), copies } });
+        return;
+      }
+      setItems([]); onDone();
+    }
     catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
   };
   return (
@@ -70,8 +82,8 @@ function Inward({ onDone }) {
             <tbody className="divide-y divide-stone-100">{items.map((it, i) => (
               <tr key={it.variantId}>
                 <td className="td">{it.label}<div className="font-mono text-xs text-stone-500">{it.sku}</div></td>
-                <td className="td num text-right text-stone-500">{it.stock}</td>
-                <td className="td"><input className="input num w-20 py-1" value={it.qty} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, qty: e.target.value.replace(/\D/g, '') } : x)))} /></td>
+                <td className="td num text-right text-stone-500">{fmtQty(it.stock, it.unit)}</td>
+                <td className="td"><input className="input num w-20 py-1" value={it.qty} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, qty: e.target.value.replace(it.unit === 'MTR' ? /[^\d.]/g : /\D/g, '') } : x)))} />{it.unit === 'MTR' && <span className="ml-1 text-xs text-stone-500">m</span>}</td>
                 <td className="td"><input className="input num w-24 py-1" placeholder="keep" value={it.costPrice} onChange={(e) => setItems(items.map((x, j) => (j === i ? { ...x, costPrice: e.target.value } : x)))} /></td>
                 <td className="td num text-right">{inr(Number(it.qty) * Number(it.costPrice || 0))}</td>
                 <td className="td"><button className="text-stone-400 hover:text-red-600" onClick={() => setItems(items.filter((_, j) => j !== i))}>✕</button></td>
@@ -79,10 +91,11 @@ function Inward({ onDone }) {
           </table>
         )}
         <div className="mt-3 flex items-center justify-end gap-4">
+          <label className="mr-auto flex items-center gap-2 text-sm"><input type="checkbox" checked={printLabels} onChange={(e) => setPrintLabels(e.target.checked)} /> Print labels for the pieces received</label>
           <span className="text-sm">Purchase value <b className="num">{inr(total)}</b></span>
           <button className="btn-primary" disabled={!items.length || busy} onClick={save}>Save inward entry</button>
         </div>
-        <p className="mt-2 text-xs text-stone-500">Entering a cost updates the variant's cost price (used for margin reports). Print tags for new stock from Barcode Labels.</p>
+        <p className="mt-2 text-xs text-stone-500">Entering a cost updates the variant's cost price (used for margin reports). With “Print labels” ticked, the label screen opens with one label per piece received, so you print exactly what you need.</p>
       </div>
     </div>
   );
@@ -95,14 +108,14 @@ function Adjust() {
   const save = async () => {
     try {
       const r = await api.post('/inventory/adjust', { variantId: v.variantId, ...f });
-      toast(`Stock for ${v.sku} is now ${r.stock}`); setV(null); setF({ qtyChange: '', reason: 'DAMAGED', note: '' });
+      toast(`Stock for ${v.sku} is now ${fmtQty(r.stock, v.unit)}`); setV(null); setF({ qtyChange: '', reason: 'DAMAGED', note: '' });
     } catch (e) { toast(e.message, 'error'); }
   };
   return (
     <div className="card max-w-2xl space-y-3 p-4">
       <VariantSearch onPick={setV} placeholder="Scan or search the item to adjust" />
       {v && <>
-        <div className="rounded-lg bg-stone-50 p-3 text-sm"><b>{v.productName}</b> — {[v.size, v.color].filter(Boolean).join(' / ')} · {v.sku} · <b>{v.stock}</b> in stock</div>
+        <div className="rounded-lg bg-stone-50 p-3 text-sm"><b>{v.productName}</b> — {[v.size, v.color].filter(Boolean).join(' / ')} · {v.sku} · <b>{fmtQty(v.stock, v.unit)}</b> in stock</div>
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Change (+ / −)" hint="e.g. -1 for a damaged piece"><input autoFocus className="input num" value={f.qtyChange} onChange={(e) => setF({ ...f, qtyChange: e.target.value })} /></Field>
           <Field label="Reason"><select className="input" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })}>
@@ -132,8 +145,8 @@ function Movements() {
             <tr key={m.id}><td className="td whitespace-nowrap text-stone-500">{fmtDateTime(m.created_at)}</td>
               <td className="td">{m.product_name}<div className="text-xs text-stone-500">{[m.size, m.color].filter(Boolean).join(' / ')} · {m.sku}</div></td>
               <td className="td"><Badge color={MOVE_COLOR[m.move_type]}>{m.move_type}</Badge></td>
-              <td className={`td num text-right font-semibold ${m.qty_change < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{m.qty_change > 0 ? '+' : ''}{m.qty_change}</td>
-              <td className="td num text-right">{m.stock_after}</td><td className="td text-xs">{[m.reason, m.note].filter(Boolean).join(' — ')}</td><td className="td text-xs">{m.user_name}</td></tr>))}</tbody>
+              <td className={`td num text-right font-semibold ${m.qty_change < 0 ? 'text-red-600' : 'text-emerald-700'}`}>{m.qty_change > 0 ? '+' : ''}{fmtQty(m.qty_change, m.unit)}</td>
+              <td className="td num text-right">{fmtQty(m.stock_after, m.unit)}</td><td className="td text-xs">{[m.reason, m.note].filter(Boolean).join(' — ')}</td><td className="td text-xs">{m.user_name}</td></tr>))}</tbody>
         </table>
       </div>
     </div>

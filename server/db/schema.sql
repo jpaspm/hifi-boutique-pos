@@ -34,7 +34,9 @@ CREATE TABLE settings (
   label_height_mm    NUMERIC(5,1) NOT NULL DEFAULT 25,
   label_columns      INT NOT NULL DEFAULT 1,
   label_gap_mm       NUMERIC(4,1) NOT NULL DEFAULT 2,
-  barcode_format     TEXT NOT NULL DEFAULT 'CODE128' CHECK (barcode_format IN ('CODE128','EAN13'))
+  barcode_format     TEXT NOT NULL DEFAULT 'CODE128' CHECK (barcode_format IN ('CODE128','EAN13')),
+  label_style        TEXT NOT NULL DEFAULT 'GARMENT' CHECK (label_style IN ('GARMENT','JEWELLERY')),
+  label_rotate       BOOLEAN NOT NULL DEFAULT FALSE           -- print sideways (narrow jewellery tags)
 );
 
 CREATE TABLE doc_counters (
@@ -67,6 +69,7 @@ CREATE TABLE products (
   design_code  TEXT,
   hsn_code     TEXT NOT NULL,
   gst_rule     TEXT NOT NULL DEFAULT 'FIXED' CHECK (gst_rule IN ('FIXED','APPAREL')),
+  unit         TEXT NOT NULL DEFAULT 'PCS' CHECK (unit IN ('PCS','MTR')),   -- MTR = sold by the metre (fabric)
   description  TEXT,
   active       BOOLEAN NOT NULL DEFAULT TRUE,
   created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -85,8 +88,8 @@ CREATE TABLE variants (
   mrp                 NUMERIC(12,2) NOT NULL,
   selling_price       NUMERIC(12,2) NOT NULL,
   gst_rate            NUMERIC(5,2)  NOT NULL DEFAULT 5,   -- used when product.gst_rule = FIXED
-  stock               INT NOT NULL DEFAULT 0,
-  low_stock_threshold INT NOT NULL DEFAULT 2,
+  stock               NUMERIC(12,3) NOT NULL DEFAULT 0,      -- pieces, or metres for fabric
+  low_stock_threshold NUMERIC(12,3) NOT NULL DEFAULT 2,
   active              BOOLEAN NOT NULL DEFAULT TRUE,
   created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
   CHECK (selling_price <= mrp),
@@ -157,7 +160,8 @@ CREATE TABLE invoice_items (
   hsn_code        TEXT NOT NULL,
   size            TEXT,
   color           TEXT,
-  qty             INT NOT NULL,                          -- negative on return lines
+  qty             NUMERIC(12,3) NOT NULL,                -- negative on return lines; metres for fabric
+  unit            TEXT NOT NULL DEFAULT 'PCS',
   mrp             NUMERIC(12,2) NOT NULL,
   unit_price      NUMERIC(12,2) NOT NULL,
   discount_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
@@ -168,7 +172,7 @@ CREATE TABLE invoice_items (
   igst            NUMERIC(12,2) NOT NULL DEFAULT 0,
   line_total      NUMERIC(12,2) NOT NULL,
   cost_price      NUMERIC(12,2) NOT NULL DEFAULT 0,
-  returned_qty    INT NOT NULL DEFAULT 0
+  returned_qty    NUMERIC(12,3) NOT NULL DEFAULT 0
 );
 CREATE INDEX invoice_items_invoice_idx ON invoice_items (invoice_id);
 CREATE INDEX invoice_items_variant_idx ON invoice_items (variant_id);
@@ -250,15 +254,15 @@ CREATE TABLE purchase_items (
   id          SERIAL PRIMARY KEY,
   purchase_id INT NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
   variant_id  INT NOT NULL REFERENCES variants(id),
-  qty         INT NOT NULL CHECK (qty > 0),
+  qty         NUMERIC(12,3) NOT NULL CHECK (qty > 0),
   cost_price  NUMERIC(12,2) NOT NULL
 );
 
 CREATE TABLE stock_movements (
   id          SERIAL PRIMARY KEY,
   variant_id  INT NOT NULL REFERENCES variants(id),
-  qty_change  INT NOT NULL,
-  stock_after INT NOT NULL,
+  qty_change  NUMERIC(12,3) NOT NULL,
+  stock_after NUMERIC(12,3) NOT NULL,
   move_type   TEXT NOT NULL CHECK (move_type IN ('OPENING','INWARD','SALE','RETURN','ADJUSTMENT','VOID')),
   reason      TEXT,          -- DAMAGED, MISPLACED, AUDIT_CORRECTION, OTHER
   note        TEXT,

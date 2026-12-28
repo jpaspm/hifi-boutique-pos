@@ -35,7 +35,7 @@ export default function Dashboard() {
           <div className="card p-4">
             <div className="mb-3 text-sm font-semibold">Top sellers — 30 days</div>
             <ol className="space-y-2 text-sm">
-              {d.top.map((t, i) => <li key={t.product_name} className="flex justify-between gap-2"><span className="truncate">{i + 1}. {t.product_name}</span><span className="num text-stone-500">{t.qty} pcs</span></li>)}
+              {d.top.map((t, i) => <li key={t.product_name} className="flex justify-between gap-2"><span className="truncate">{i + 1}. {t.product_name}</span><span className="num text-stone-500">{Math.round(t.qty * 100) / 100} sold</span></li>)}
             </ol>
           </div>
         </div>

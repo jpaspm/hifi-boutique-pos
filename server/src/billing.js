@@ -1,6 +1,6 @@
 // Core billing logic: sales, returns/exchanges and voids. All totals are recomputed here —
 // the client's numbers are only a preview.
-import { computeBill, returnLine, round2 } from '../../shared/gst.js';
+import { computeBill, fmtQty, normQty, returnLine, round2 } from '../../shared/gst.js';
 import { getSettings } from './db.js';
 import { checkAdminPin } from './auth.js';
 import { moveStock } from './stock.js';
@@ -10,7 +10,7 @@ const PAY_MODES = ['CASH', 'UPI', 'CARD', 'CREDIT_NOTE', 'ADVANCE', 'LOYALTY', '
 
 async function loadVariants(client, ids) {
   const { rows } = await client.query(
-    `SELECT v.*, p.name AS product_name, p.hsn_code, p.gst_rule, p.active AS product_active
+    `SELECT v.*, p.name AS product_name, p.hsn_code, p.gst_rule, p.unit, p.active AS product_active
        FROM variants v JOIN products p ON p.id = v.product_id
       WHERE v.id = ANY($1::int[]) FOR UPDATE OF v`,
     [ids]
@@ -23,14 +23,14 @@ function toEngineLines(lines, vmap) {
     const v = vmap.get(Number(l.variantId));
     if (!v) throw bad(`Item ${l.variantId} not found`);
     if (!v.active || !v.product_active) throw bad(`${v.sku} is inactive`);
-    const qty = Math.trunc(Number(l.qty));
-    if (!(qty > 0)) throw bad(`Invalid quantity for ${v.sku}`);
+    const qty = normQty(l.qty, v.unit);
+    if (!(qty > 0)) throw bad(v.unit === 'MTR' ? `Enter the length in metres for ${v.sku} (up to 2 decimals, e.g. 1.25)` : `Invalid quantity for ${v.sku}`);
     return {
       key: i, variantId: v.id, qty, unitPrice: Number(v.selling_price),
       discType: l.discType === 'FLAT' ? 'FLAT' : 'PCT', discValue: Number(l.discValue) || 0,
       gstRule: v.gst_rule, gstRate: Number(v.gst_rate),
       productName: v.product_name, sku: v.sku, barcode: v.barcode, hsnCode: v.hsn_code,
-      size: v.size, color: v.color, mrp: Number(v.mrp), costPrice: Number(v.cost_price),
+      size: v.size, color: v.color, unit: v.unit, mrp: Number(v.mrp), costPrice: Number(v.cost_price),
       alteration: l.alteration,
     };
   });
@@ -115,10 +115,10 @@ async function insertInvoice(client, inv) {
 async function insertItem(client, invoiceId, it) {
   const r = await client.query(
     `INSERT INTO invoice_items (invoice_id, variant_id, orig_item_id, product_name, sku, barcode, hsn_code, size, color, qty, mrp,
-        unit_price, discount_amount, taxable_value, gst_rate, cgst, sgst, igst, line_total, cost_price)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
+        unit_price, discount_amount, taxable_value, gst_rate, cgst, sgst, igst, line_total, cost_price, unit)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id`,
     [invoiceId, it.variantId, it.origItemId ?? null, it.productName, it.sku, it.barcode, it.hsnCode, it.size, it.color, it.qty,
-      it.mrp, it.unitPrice, it.discountAmount, it.taxableValue, it.gstRate, it.cgst, it.sgst, it.igst, it.lineTotal, it.costPrice]
+      it.mrp, it.unitPrice, it.discountAmount, it.taxableValue, it.gstRate, it.cgst, it.sgst, it.igst, it.lineTotal, it.costPrice, it.unit || 'PCS']
   );
   return r.rows[0].id;
 }
@@ -218,11 +218,13 @@ export async function createReturn(client, user, body) {
   const origItems = new Map((await client.query('SELECT * FROM invoice_items WHERE invoice_id = $1 AND qty > 0', [orig.id])).rows.map((r) => [r.id, r]));
   const retLines = [];
   for (const r of body.returnItems || []) {
-    const q = Math.trunc(Number(r.qty));
-    if (!(q > 0)) continue;
     const oi = origItems.get(Number(r.itemId));
     if (!oi) throw bad('Returned item is not on this bill');
-    if (q > oi.qty - oi.returned_qty) throw bad(`Only ${oi.qty - oi.returned_qty} of ${oi.sku} can be returned`);
+    const q = normQty(r.qty, oi.unit);
+    if (Number.isNaN(q)) throw bad(`Invalid return quantity for ${oi.sku}`);
+    if (!(q > 0)) continue;
+    const left = round2(oi.qty - oi.returned_qty);
+    if (q > left + 0.0001) throw bad(`Only ${fmtQty(left, oi.unit)} of ${oi.sku} can be returned`);
     retLines.push(returnLine(oi, q));
   }
   if (!retLines.length) throw bad('Select at least one item to return');
