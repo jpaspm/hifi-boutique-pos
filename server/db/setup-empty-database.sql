@@ -37,12 +37,14 @@ CREATE TABLE settings (
   label_rotate       BOOLEAN NOT NULL DEFAULT FALSE,          -- print sideways (narrow jewellery tags)
   store_district     TEXT NOT NULL DEFAULT 'Namakkal',       -- villages of this district are listed first
   receipt_font_weight TEXT NOT NULL DEFAULT 'BOLD',          -- 80mm bill text: NORMAL / BOLD / EXTRA
-  receipt_font_size  NUMERIC(4,1) NOT NULL DEFAULT 11.5,
-  receipt_width_mm   NUMERIC(4,1) NOT NULL DEFAULT 69,
+  receipt_font_size  NUMERIC(4,1) NOT NULL DEFAULT 12.5,
+  receipt_width_mm   NUMERIC(4,1) NOT NULL DEFAULT 67,
   receipt_left_mm    NUMERIC(4,1) NOT NULL DEFAULT 1,
   receipt_tuned_v2   BOOLEAN NOT NULL DEFAULT TRUE,        -- marks the 004 upgrade as done
   receipt_paper_mm   NUMERIC(4,1) NOT NULL DEFAULT 72,      -- printable width the printer reports (80mm roll = 72)
-  receipt_tuned_v3   BOOLEAN NOT NULL DEFAULT TRUE         -- marks the 005 upgrade as done
+  receipt_tuned_v3   BOOLEAN NOT NULL DEFAULT TRUE,        -- marks the 005 upgrade as done
+  receipt_font_face  TEXT NOT NULL DEFAULT 'CONDENSED',     -- 80mm bill font: CONDENSED / ARIAL / MONO
+  receipt_tuned_v4   BOOLEAN NOT NULL DEFAULT TRUE         -- marks the 006 upgrade as done
 );
 
 CREATE TABLE doc_counters (

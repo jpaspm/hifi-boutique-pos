@@ -22,7 +22,7 @@ router.get('/settings', ah(async (_req, res) => res.json(await getSettings())));
 const SETTING_FIELDS = ['store_name', 'legal_name', 'address', 'city', 'state_code', 'gstin', 'phone', 'email', 'invoice_prefix',
   'return_prefix', 'price_mode', 'upi_vpa', 'upi_payee_name', 'apparel_threshold', 'apparel_low_rate', 'apparel_high_rate',
   'discount_pin_pct', 'loyalty_earn_per_100', 'loyalty_point_value', 'receipt_footer', 'receipt_format', 'label_width_mm',
-  'label_height_mm', 'label_columns', 'label_gap_mm', 'barcode_format', 'label_style', 'label_rotate', 'store_district', 'receipt_font_weight', 'receipt_font_size', 'receipt_width_mm', 'receipt_left_mm', 'receipt_paper_mm'];
+  'label_height_mm', 'label_columns', 'label_gap_mm', 'barcode_format', 'label_style', 'label_rotate', 'store_district', 'receipt_font_weight', 'receipt_font_size', 'receipt_width_mm', 'receipt_left_mm', 'receipt_paper_mm', 'receipt_font_face'];
 const camel = (k) => k.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());
 
 router.put('/settings', requireAdmin, ah(async (req, res) => {

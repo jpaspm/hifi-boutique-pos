@@ -24,9 +24,13 @@ export function PrintProvider({ children }) {
     document.head.appendChild(style);
     const done = () => setJob(null);
     window.addEventListener('afterprint', done, { once: true });
-    // Let barcodes / QR codes render before the dialog opens
-    const t = setTimeout(() => window.print(), 250);
-    return () => { clearTimeout(t); window.removeEventListener('afterprint', done); };
+    // Let barcodes / QR codes render, and the bill font load, before the dialog opens
+    let t, cancelled = false;
+    const fonts = document.fonts
+      ? Promise.race([Promise.all(['400', '700', '900'].map((w) => document.fonts.load(`${w} 12px "Roboto Condensed"`, 'Rs ₹ 0123456789'))), new Promise((r) => setTimeout(r, 1500))])
+      : Promise.resolve();
+    fonts.catch(() => {}).then(() => { if (!cancelled) t = setTimeout(() => window.print(), 250); });
+    return () => { cancelled = true; clearTimeout(t); window.removeEventListener('afterprint', done); };
   }, [job]);
 
   return (

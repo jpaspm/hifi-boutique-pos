@@ -9,8 +9,8 @@ const PAY_LABEL = { CASH: 'Cash', UPI: 'UPI', CARD: 'Card', CREDIT_NOTE: 'Credit
 // ------------------------------------------------------------------------ 80mm thermal receipt
 /** Darkness, size and width of 80mm bills from Settings → Printing */
 export const receiptProps = (s = {}) => ({
-  className: `receipt w-${s.receiptFontWeight || 'BOLD'}`,
-  style: { width: `${Number(s.receiptWidthMm) || 69}mm`, marginLeft: `${Number(s.receiptLeftMm ?? 1)}mm`, fontSize: `${Number(s.receiptFontSize) || 11.5}px` },
+  className: `receipt w-${s.receiptFontWeight || 'BOLD'} f-${s.receiptFontFace || 'CONDENSED'}`,
+  style: { width: `${Number(s.receiptWidthMm) || 67}mm`, marginLeft: `${Number(s.receiptLeftMm ?? 1)}mm`, fontSize: `${Number(s.receiptFontSize) || 12.5}px` },
 });
 /** Page for bills = the printable width the printer reports (80mm roll → 72 mm, 58mm roll → 48 mm) */
 export const receiptPage = (s = {}) => ({ size: `${Number(s.receiptPaperMm) || 72}mm auto`, margin: '0' });

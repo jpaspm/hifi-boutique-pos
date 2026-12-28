@@ -139,10 +139,11 @@ Tablets on the same Wi-Fi open `http://<pc-ip>:4000`. To keep it running after r
 * Lengths go up to 2 decimals. Returns, stock inward, adjustments, reports and bills all show metres ("1.25 m x 299.00/m").
 
 ### 80mm bill print darkness and width
-* **Settings → Printing → 80mm bill print** has five settings:
+* **Settings → Printing → 80mm bill print** has six settings:
+  * **Font:** Condensed (the default; bold Roboto Condensed, bundled with the app, so more characters fit on each line), Arial or Typewriter.
   * **Paper width:** set it to match the printer's paper size. An 80mm roll prints 72 mm wide (the driver shows 72mm × 3276mm), and a 58mm roll prints 48 mm wide.
   * **Text darkness:** Normal, Bold (the default) or Extra bold.
-  * **Text size:** Normal is 11.5 px. Choose Small or Smaller if text is still trimmed.
+  * **Text size:** 12.5 px is normal for the condensed font. Choose a lower size if text is still trimmed.
   * **Print width:** lower it if the right side is cut off.
   * **Space on left:** raise it if the left side is cut off.
 * **Test print** prints arrows at both edges, so you can check the settings.
