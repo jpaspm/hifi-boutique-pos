@@ -38,9 +38,11 @@ CREATE TABLE settings (
   store_district     TEXT NOT NULL DEFAULT 'Namakkal',       -- villages of this district are listed first
   receipt_font_weight TEXT NOT NULL DEFAULT 'BOLD',          -- 80mm bill text: NORMAL / BOLD / EXTRA
   receipt_font_size  NUMERIC(4,1) NOT NULL DEFAULT 11.5,
-  receipt_width_mm   NUMERIC(4,1) NOT NULL DEFAULT 66,
-  receipt_left_mm    NUMERIC(4,1) NOT NULL DEFAULT 4,
-  receipt_tuned_v2   BOOLEAN NOT NULL DEFAULT TRUE         -- marks the 004 upgrade as done
+  receipt_width_mm   NUMERIC(4,1) NOT NULL DEFAULT 69,
+  receipt_left_mm    NUMERIC(4,1) NOT NULL DEFAULT 1,
+  receipt_tuned_v2   BOOLEAN NOT NULL DEFAULT TRUE,        -- marks the 004 upgrade as done
+  receipt_paper_mm   NUMERIC(4,1) NOT NULL DEFAULT 72,      -- printable width the printer reports (80mm roll = 72)
+  receipt_tuned_v3   BOOLEAN NOT NULL DEFAULT TRUE         -- marks the 005 upgrade as done
 );
 
 CREATE TABLE doc_counters (

@@ -4,19 +4,19 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { usePrint } from '../lib/print.jsx';
 import { fmtDateTime, fmtQty, inr, useLoad, whatsappLink } from '../lib/util.js';
-import { CreditNoteSlip, InvoiceA4, Receipt80 } from '../print/Templates.jsx';
+import { CreditNoteSlip, InvoiceA4, Receipt80, receiptPage } from '../print/Templates.jsx';
 import { Badge, Modal, PromptModal, useToast } from './ui.jsx';
 
 export function useBillPrinter() {
   const print = usePrint();
   const { settings } = useAuth();
   return {
-    receipt: (bill) => print(<Receipt80 bill={bill} s={settings} />, { size: '80mm auto', margin: '0' }),
+    receipt: (bill) => print(<Receipt80 bill={bill} s={settings} />, receiptPage(settings)),
     a4: (bill) => print(<InvoiceA4 bill={bill} s={settings} />, { size: 'A4', margin: '10mm' }),
-    creditNote: (cn) => print(<CreditNoteSlip cn={cn} s={settings} />, { size: '80mm auto', margin: '0' }),
+    creditNote: (cn) => print(<CreditNoteSlip cn={cn} s={settings} />, receiptPage(settings)),
     auto: (bill) => (settings.receiptFormat === 'A4'
       ? print(<InvoiceA4 bill={bill} s={settings} />, { size: 'A4', margin: '10mm' })
-      : print(<Receipt80 bill={bill} s={settings} />, { size: '80mm auto', margin: '0' })),
+      : print(<Receipt80 bill={bill} s={settings} />, receiptPage(settings))),
   };
 }
 

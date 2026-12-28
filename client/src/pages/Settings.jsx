@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { STATES, fmtDate, stateOptions, useLoad } from '../lib/util.js';
 import { useDistricts } from '../components/AddressFields.jsx';
 import { usePrint } from '../lib/print.jsx';
-import { ReceiptTest, RECEIPT_PAGE, receiptProps } from '../print/Templates.jsx';
+import { ReceiptTest, receiptPage, receiptProps } from '../print/Templates.jsx';
 import { Badge, Field, Modal, PageHeader, Tabs, useToast } from '../components/ui.jsx';
 
 export default function Settings() {
@@ -67,7 +67,11 @@ export default function Settings() {
 
           <div className="rounded-xl bg-stone-50 p-3 md:col-span-2">
             <div className="mb-2 font-semibold text-stone-800">80mm bill print</div>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+              <Field label="Paper width" hint="As shown in the printer's paper size">
+                <select className="input" value={String(Number(f.receiptPaperMm) || 72)} onChange={set('receiptPaperMm')}>
+                  <option value="72">72 mm (80mm roll)</option><option value="48">48 mm (58mm roll)</option><option value="80">80 mm</option>
+                </select></Field>
               <Field label="Text darkness">
                 <select className="input" value={f.receiptFontWeight || 'BOLD'} onChange={set('receiptFontWeight')}>
                   <option value="NORMAL">Normal</option><option value="BOLD">Bold (recommended)</option><option value="EXTRA">Extra bold</option>
@@ -77,18 +81,18 @@ export default function Settings() {
                   {[[10.5, 'Smaller'], [11, 'Small'], [11.5, 'Normal'], [12, 'Medium'], [13, 'Large'], [14, 'Extra large']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select></Field>
               <Field label="Print width mm" hint="Lower it if the right side is cut off">
-                <input className="input num" type="number" step="1" min="40" max="80" value={f.receiptWidthMm ?? 66} onChange={set('receiptWidthMm')} /></Field>
+                <input className="input num" type="number" step="1" min="40" max="80" value={f.receiptWidthMm ?? 69} onChange={set('receiptWidthMm')} /></Field>
               <Field label="Space on left mm" hint="Raise it if the left side is cut off">
-                <input className="input num" type="number" step="0.5" min="0" max="12" value={f.receiptLeftMm ?? 4} onChange={set('receiptLeftMm')} /></Field>
+                <input className="input num" type="number" step="0.5" min="0" max="12" value={f.receiptLeftMm ?? 1} onChange={set('receiptLeftMm')} /></Field>
             </div>
             <div className="mt-3 flex flex-wrap items-start gap-4">
-              <div className="rounded bg-white p-2 shadow-inner ring-1 ring-stone-200" style={{ width: '80mm' }} title="Preview: the white box is the 80mm paper">
+              <div className="rounded bg-white p-2 shadow-inner ring-1 ring-stone-200" style={{ width: `${Number(f.receiptPaperMm) || 72}mm`, boxSizing: 'content-box', padding: 0 }} title="Preview: the white box is the printable width">
                 <div {...receiptProps(f)}><div style={{ textAlign: 'center' }}>{f.storeName}</div><table><tbody><tr><td>Anarkali Kurti Set M</td><td className="r">2,499.00</td></tr><tr><td>TOTAL</td><td className="r big">₹2,499.00</td></tr></tbody></table><div className="edge"><span>|&lt;-</span><span>-&gt;|</span></div></div>
               </div>
               <div className="max-w-sm text-xs text-stone-600">
-                <button className="btn-ghost mb-2" onClick={() => print(<ReceiptTest s={f} />, RECEIPT_PAGE)}>🧾 Test print</button>
+                <button className="btn-ghost mb-2" onClick={() => print(<ReceiptTest s={f} />, receiptPage(f))}>🧾 Test print</button>
                 <p>The test shows arrows at both edges. If the right arrow is cut, lower the width; if the left arrow is cut, increase the space on left (or lower it if the bill sits too far right), test again, then <b>Save settings</b>.</p>
-                <p className="mt-1">In the print dialog choose <b>Scale: Default (100)</b>, not “Fit to page”, and <b>Margins: None</b>.</p>
+                <p className="mt-1">In the print dialog keep the printer's own paper size (for example <b>72mm × 3276mm</b>), and choose <b>Scale: Default (100)</b>, not “Fit to page”, and <b>Margins: None</b>.</p>
               </div>
             </div>
           </div>

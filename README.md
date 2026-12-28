@@ -139,14 +139,15 @@ Tablets on the same Wi-Fi open `http://<pc-ip>:4000`. To keep it running after r
 * Lengths go up to 2 decimals. Returns, stock inward, adjustments, reports and bills all show metres ("1.25 m x 299.00/m").
 
 ### 80mm bill print darkness and width
-* **Settings → Printing → 80mm bill print** has four settings:
+* **Settings → Printing → 80mm bill print** has five settings:
+  * **Paper width:** set it to match the printer's paper size. An 80mm roll prints 72 mm wide (the driver shows 72mm × 3276mm), and a 58mm roll prints 48 mm wide.
   * **Text darkness:** Normal, Bold (the default) or Extra bold.
   * **Text size:** Normal is 11.5 px. Choose Small or Smaller if text is still trimmed.
   * **Print width:** lower it if the right side is cut off.
   * **Space on left:** raise it if the left side is cut off.
 * **Test print** prints arrows at both edges, so you can check the settings.
 * Bills use a bold sans-serif font in pure black, which prints much darker on thermal paper than the old typewriter font. The emoji has been removed, because thermal printers can't print it.
-* In the Chrome print dialog, use **Scale: Default** (not "Fit to page") and **Margins: None**.
+* In the Chrome print dialog, keep the printer's own paper size (for example 72mm × 3276mm), and use **Scale: Default** (not "Fit to page") and **Margins: None**.
 
 ### Barcode label studio
 * Queue any items, set the number of copies (or "copies = stock in hand") and print.

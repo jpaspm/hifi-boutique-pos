@@ -10,9 +10,10 @@ const PAY_LABEL = { CASH: 'Cash', UPI: 'UPI', CARD: 'Card', CREDIT_NOTE: 'Credit
 /** Darkness, size and width of 80mm bills from Settings → Printing */
 export const receiptProps = (s = {}) => ({
   className: `receipt w-${s.receiptFontWeight || 'BOLD'}`,
-  style: { width: `${Number(s.receiptWidthMm) || 66}mm`, marginLeft: `${Number(s.receiptLeftMm ?? 4)}mm`, fontSize: `${Number(s.receiptFontSize) || 11.5}px` },
+  style: { width: `${Number(s.receiptWidthMm) || 69}mm`, marginLeft: `${Number(s.receiptLeftMm ?? 1)}mm`, fontSize: `${Number(s.receiptFontSize) || 11.5}px` },
 });
-export const RECEIPT_PAGE = { size: '80mm auto', margin: '0' };
+/** Page for bills = the printable width the printer reports (80mm roll → 72 mm, 58mm roll → 48 mm) */
+export const receiptPage = (s = {}) => ({ size: `${Number(s.receiptPaperMm) || 72}mm auto`, margin: '0' });
 
 /** Test print for Settings: shows whether both edges and the darkness are right */
 export function ReceiptTest({ s }) {
