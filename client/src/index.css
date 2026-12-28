@@ -67,17 +67,26 @@ html.dark .border-amber-200 { border-color: rgb(255 255 255 / .12); }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 
-/* 80mm thermal receipt: ~72mm printable width */
-.receipt { width: 72mm; padding: 2mm 0; font-family: 'Courier New', ui-monospace, monospace; font-size: 11px; line-height: 1.3; color: #000; }
+/* 80mm thermal receipt. Width, left space, size and darkness come from Settings → Printing.
+   A plain sans-serif font prints much darker on thermal paper than a thin typewriter font. */
+.receipt { width: 68mm; margin-left: 4mm; padding: 2mm 0; font-family: Arial, Helvetica, 'Liberation Sans', sans-serif; font-size: 12px; line-height: 1.35; color: #000; font-weight: 700;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; -webkit-font-smoothing: none; }
+.receipt * { color: #000 !important; }
+.receipt.w-NORMAL { font-weight: 400; }
+.receipt.w-BOLD { font-weight: 700; }
+.receipt.w-EXTRA { font-weight: 900; -webkit-text-stroke: 0.25px #000; }
+.receipt th { font-weight: 900; }
 .receipt .c { text-align: center; }
 .receipt .r { text-align: right; }
-.receipt .b { font-weight: 700; }
-.receipt hr { border: 0; border-top: 1px dashed #000; margin: 4px 0; }
+.receipt .b { font-weight: 900; }
+.receipt hr { border: 0; border-top: 1.5px dashed #000; margin: 4px 0; }
 .receipt table { width: 100%; border-collapse: collapse; }
 .receipt td, .receipt th { padding: 0; vertical-align: top; }
-.receipt .big { font-size: 15px; font-weight: 700; }
+.receipt .big { font-size: 1.35em; font-weight: 900; }
 .receipt svg { max-width: 100%; }
 .receipt .c svg { margin: 0 auto; }
+/* test print: marks at the left and right edges of the printed width */
+.receipt .edge { display: flex; justify-content: space-between; font-weight: 900; }
 
 /* A4 tax invoice */
 .a4 { width: 190mm; font-family: Arial, Helvetica, sans-serif; font-size: 10.5px; color: #000; }

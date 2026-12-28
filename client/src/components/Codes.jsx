@@ -7,7 +7,7 @@ export function Barcode({ value, format = 'CODE128', height = 40, width = 1.6, f
   const ref = useRef();
   useLayoutEffect(() => {
     if (!ref.current || !value) return;
-    const opts = { height, width, fontSize, displayValue, margin, textMargin: 1, background: '#ffffff', lineColor: '#000000' };
+    const opts = { height, width, fontSize, displayValue, margin, textMargin: 1, background: '#ffffff', lineColor: '#000000', font: 'Arial', fontOptions: 'bold' };
     try {
       JsBarcode(ref.current, String(value), { ...opts, format: format === 'EAN13' && /^\d{13}$/.test(value) ? 'EAN13' : 'CODE128' });
     } catch {

@@ -37,7 +37,11 @@ CREATE TABLE settings (
   barcode_format     TEXT NOT NULL DEFAULT 'CODE128' CHECK (barcode_format IN ('CODE128','EAN13')),
   label_style        TEXT NOT NULL DEFAULT 'GARMENT' CHECK (label_style IN ('GARMENT','JEWELLERY')),
   label_rotate       BOOLEAN NOT NULL DEFAULT FALSE,          -- print sideways (narrow jewellery tags)
-  store_district     TEXT NOT NULL DEFAULT 'Namakkal'        -- villages of this district are listed first
+  store_district     TEXT NOT NULL DEFAULT 'Namakkal',       -- villages of this district are listed first
+  receipt_font_weight TEXT NOT NULL DEFAULT 'BOLD',          -- 80mm bill text: NORMAL / BOLD / EXTRA
+  receipt_font_size  NUMERIC(4,1) NOT NULL DEFAULT 12,
+  receipt_width_mm   NUMERIC(4,1) NOT NULL DEFAULT 68,
+  receipt_left_mm    NUMERIC(4,1) NOT NULL DEFAULT 4
 );
 
 CREATE TABLE doc_counters (

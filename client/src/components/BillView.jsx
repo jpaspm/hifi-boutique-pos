@@ -11,12 +11,12 @@ export function useBillPrinter() {
   const print = usePrint();
   const { settings } = useAuth();
   return {
-    receipt: (bill) => print(<Receipt80 bill={bill} s={settings} />, { size: '80mm auto', margin: '0 4mm' }),
+    receipt: (bill) => print(<Receipt80 bill={bill} s={settings} />, { size: '80mm auto', margin: '0' }),
     a4: (bill) => print(<InvoiceA4 bill={bill} s={settings} />, { size: 'A4', margin: '10mm' }),
-    creditNote: (cn) => print(<CreditNoteSlip cn={cn} s={settings} />, { size: '80mm auto', margin: '0 4mm' }),
+    creditNote: (cn) => print(<CreditNoteSlip cn={cn} s={settings} />, { size: '80mm auto', margin: '0' }),
     auto: (bill) => (settings.receiptFormat === 'A4'
       ? print(<InvoiceA4 bill={bill} s={settings} />, { size: 'A4', margin: '10mm' })
-      : print(<Receipt80 bill={bill} s={settings} />, { size: '80mm auto', margin: '0 4mm' })),
+      : print(<Receipt80 bill={bill} s={settings} />, { size: '80mm auto', margin: '0' })),
   };
 }
 

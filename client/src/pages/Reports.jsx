@@ -40,7 +40,7 @@ function ZReport() {
     try {
       const c = await api.post('/reports/z/close', { date, openingCash: open, countedCash: counted, notes });
       toast('Day closed'); reload();
-      print(<ZReport80 z={z} s={settings} closing={c} />, { size: '80mm auto', margin: '0 4mm' });
+      print(<ZReport80 z={z} s={settings} closing={c} />, { size: '80mm auto', margin: '0' });
     } catch (e) { toast(e.message, 'error'); }
   };
 
@@ -48,7 +48,7 @@ function ZReport() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end gap-3">
         <Field label="Business date"><input type="date" className="input w-44" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
-        <button className="btn-ghost" onClick={() => print(<ZReport80 z={z} s={settings} closing={z.closing} />, { size: '80mm auto', margin: '0 4mm' })}>🖨 Print Z-report (80mm)</button>
+        <button className="btn-ghost" onClick={() => print(<ZReport80 z={z} s={settings} closing={z.closing} />, { size: '80mm auto', margin: '0' })}>🖨 Print Z-report (80mm)</button>
         <button className="btn-ghost" onClick={() => downloadCSV(`hsn-summary-${date}.csv`, z.hsn)}>⬇ HSN summary CSV</button>
         {z.closing && <span className="text-sm text-emerald-700">✓ Closed {fmtDateTime(z.closing.created_at)}</span>}
       </div>

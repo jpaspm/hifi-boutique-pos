@@ -138,6 +138,16 @@ Tablets on the same Wi-Fi open `http://<pc-ip>:4000`. To keep it running after r
 * At billing, scanning the roll's tag asks for the length (quick buttons for 0.5, 1, 1.25, 1.5 m and so on), or type `1.25*` before the scan.
 * Lengths go up to 2 decimals. Returns, stock inward, adjustments, reports and bills all show metres ("1.25 m x 299.00/m").
 
+### 80mm bill print darkness and width
+* **Settings → Printing → 80mm bill print** has four settings:
+  * **Text darkness:** Normal, Bold (the default) or Extra bold.
+  * **Text size**.
+  * **Print width:** lower it if the right side is cut off.
+  * **Space on left:** raise it if the left side is cut off.
+* **Test print** prints arrows at both edges, so you can check the settings.
+* Bills use a bold sans-serif font in pure black, which prints much darker on thermal paper than the old typewriter font. The emoji has been removed, because thermal printers can't print it.
+* In the Chrome print dialog, use **Scale: Default** (not "Fit to page") and **Margins: None**.
+
 ### Barcode label studio
 * Queue any items, set the number of copies (or "copies = stock in hand") and print.
 * **Two tag layouts:** *Garment* (store name, product, size and colour, barcode, MRP) and *Jewellery / small* (design code, barcode, number, MRP) for jewellery and accessories, with presets for 30 × 15, 25 × 12, 2-up and 38 × 25 hang cards, and a **Print sideways** option for long narrow tags.

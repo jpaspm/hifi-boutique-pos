@@ -7,11 +7,39 @@ const docTitle = (b) => (b.doc_type === 'SALE' ? 'TAX INVOICE' : b.doc_type === 
 const PAY_LABEL = { CASH: 'Cash', UPI: 'UPI', CARD: 'Card', CREDIT_NOTE: 'Credit Note', ADVANCE: 'Advance', LOYALTY: 'Loyalty', KHATA: 'Khata (Due)' };
 
 // ------------------------------------------------------------------------ 80mm thermal receipt
+/** Darkness, size and width of 80mm bills from Settings → Printing */
+export const receiptProps = (s = {}) => ({
+  className: `receipt w-${s.receiptFontWeight || 'BOLD'}`,
+  style: { width: `${Number(s.receiptWidthMm) || 68}mm`, marginLeft: `${Number(s.receiptLeftMm ?? 4)}mm`, fontSize: `${Number(s.receiptFontSize) || 12}px` },
+});
+export const RECEIPT_PAGE = { size: '80mm auto', margin: '0' };
+
+/** Test print for Settings: shows whether both edges and the darkness are right */
+export function ReceiptTest({ s }) {
+  return (
+    <div {...receiptProps(s)}>
+      <div className="edge"><span>|&lt;- LEFT</span><span>RIGHT -&gt;|</span></div>
+      <hr />
+      <div className="c big">{s.storeName}</div>
+      <div className="c">Test print · {new Date().toLocaleString('en-IN')}</div>
+      <hr />
+      <table><tbody>
+        <tr><td>Anarkali Kurti Set M</td><td className="r">2,499.00</td></tr>
+        <tr><td>Fabric 1.25 m x 220.00/m</td><td className="r">275.00</td></tr>
+        <tr className="b"><td>TOTAL</td><td className="r big">₹2,774.00</td></tr>
+      </tbody></table>
+      <hr />
+      <div className="c">GSTIN · HSN 6204 · CGST 2.5% · SGST 2.5%</div>
+      <div className="edge"><span>|&lt;-</span><span>-&gt;|</span></div>
+      <div className="c">Both arrows should print fully.</div>
+    </div>
+  );
+}
 export function Receipt80({ bill, s }) {
   const hsn = hsnSummary(bill.items);
   const inter = bill.is_interstate;
   return (
-    <div className="receipt">
+    <div {...receiptProps(s)}>
       <div className="c big">{s.storeName}</div>
       <div className="c">{s.address}{s.city ? `, ${s.city}` : ''}</div>
       {s.phone && <div className="c">Ph: {s.phone}</div>}
@@ -70,7 +98,7 @@ export function Receipt80({ bill, s }) {
       <hr />
       <div className="c"><Barcode value={bill.invoice_no.replace(/\//g, '-')} height={34} width={1.1} fontSize={10} /></div>
       {s.receiptFooter && <div className="c" style={{ marginTop: 4 }}>{s.receiptFooter}</div>}
-      <div className="c" style={{ marginTop: 4 }}>Thank you! Visit again 🙏</div>
+      <div className="c" style={{ marginTop: 4 }}>Thank you! Visit again</div>
     </div>
   );
 }
@@ -241,7 +269,7 @@ export function JewelleryTag({ t, s, w = 30, h = 15 }) {
 export function ZReport80({ z, s, closing }) {
   const t = z.totals;
   return (
-    <div className="receipt">
+    <div {...receiptProps(s)}>
       <div className="c big">{s.storeName}</div>
       <div className="c b">Z-REPORT · DAY END</div>
       <div className="c">{fmtDate(z.date)} · printed {fmtDateTime(new Date())}</div>
@@ -275,7 +303,7 @@ export function ZReport80({ z, s, closing }) {
 
 export function CreditNoteSlip({ cn, s }) {
   return (
-    <div className="receipt">
+    <div {...receiptProps(s)}>
       <div className="c big">{s.storeName}</div>
       <div className="c b">{cn.kind === 'GIFT_VOUCHER' ? 'GIFT VOUCHER' : 'STORE CREDIT NOTE'}</div>
       <hr />
