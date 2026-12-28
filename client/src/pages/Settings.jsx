@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { STATES, fmtDate, useLoad } from '../lib/util.js';
+import { STATES, fmtDate, stateOptions, useLoad } from '../lib/util.js';
+import { useDistricts } from '../components/AddressFields.jsx';
 import { Badge, Field, Modal, PageHeader, Tabs, useToast } from '../components/ui.jsx';
 
 export default function Settings() {
   const { settings, refreshSettings } = useAuth();
   const toast = useToast();
+  const districts = useDistricts();
   const [tab, setTab] = useState('store');
   const [f, setF] = useState(settings);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -24,7 +26,8 @@ export default function Settings() {
           <Field label="Legal / registered name"><input className="input" value={f.legalName || ''} onChange={set('legalName')} /></Field>
           <Field label="Address" className="md:col-span-2"><input className="input" value={f.address || ''} onChange={set('address')} /></Field>
           <Field label="City & PIN"><input className="input" value={f.city || ''} onChange={set('city')} /></Field>
-          <Field label="State (decides CGST+SGST vs IGST)"><select className="input" value={f.stateCode} onChange={set('stateCode')}>{Object.entries(STATES).map(([c, n]) => <option key={c} value={c}>{c} — {n}</option>)}</select></Field>
+          <Field label="State (decides CGST+SGST vs IGST)" hint={`GST state code ${f.stateCode} — the first two digits of your GSTIN`}><select className="input" value={f.stateCode} onChange={set('stateCode')}>{stateOptions(f.stateCode).map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></Field>
+          <Field label="Shop's district" hint="Villages of this district are listed first when adding a customer"><select className="input" value={f.storeDistrict || ''} onChange={set('storeDistrict')}>{districts.map((d) => <option key={d}>{d}</option>)}</select></Field>
           <Field label="GSTIN" hint="15 characters; first two digits must match the state code"><input className="input font-mono uppercase" value={f.gstin || ''} onChange={set('gstin')} /></Field>
           <Field label="Phone"><input className="input" value={f.phone || ''} onChange={set('phone')} /></Field>
           <Field label="UPI ID (for payment QR)"><input className="input" value={f.upiVpa || ''} onChange={set('upiVpa')} placeholder="yourstore@okhdfcbank" /></Field>

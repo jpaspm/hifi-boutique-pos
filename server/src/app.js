@@ -8,6 +8,7 @@ import { publicRoutes, router as core } from './routes/core.js';
 import { router as catalog } from './routes/catalog.js';
 import { router as sales } from './routes/sales.js';
 import { router as reports } from './routes/reports.js';
+import { router as places } from './routes/places.js';
 
 const app = express();
 app.use(cors());
@@ -39,7 +40,7 @@ app.get('/api/events', (req, res) => {
   return verifyToken(req.query.token) ? sseHandler(req, res) : res.status(401).end();
 });
 
-app.use('/api', requireAuth, core, catalog, sales, reports);
+app.use('/api', requireAuth, core, catalog, sales, reports, places);
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
 // eslint-disable-next-line no-unused-vars

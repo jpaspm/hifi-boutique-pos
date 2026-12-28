@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { api } from '../lib/api.js';
 import { fmtDate, fmtDateTime, inr, STATES, useDebounced, useLoad } from '../lib/util.js';
+import { useAuth } from '../lib/auth.jsx';
+import AddressFields, { placeLine } from '../components/AddressFields.jsx';
 import BillView from '../components/BillView.jsx';
 import { Badge, Empty, Field, Modal, PageHeader, Tabs, useToast } from '../components/ui.jsx';
 
@@ -14,14 +16,14 @@ export default function Customers() {
     <div>
       <PageHeader title="Customers & Khata" sub="Purchase history, sizes, loyalty, advances and pending dues"
         actions={<button className="btn-primary" onClick={() => setEdit({ phone: '', name: '', stateCode: '' })}>+ New customer</button>} />
-      <input className="input mb-3 max-w-md" placeholder="Search by name or mobile" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="input mb-3 max-w-md" placeholder="Search by name, mobile, village or pincode" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="card overflow-x-auto">
         <ul className="divide-y divide-stone-100 md:hidden">
           {(rows || []).map((c) => (
             <li key={c.id} className="flex items-center gap-3 p-3 active:bg-stone-50" onClick={() => setOpenId(c.id)}>
               <div className="min-w-0 flex-1">
                 <div className="font-medium">{c.name}</div>
-                <div className="text-xs text-stone-500">{c.phone}{c.preferred_sizes ? ` · size ${c.preferred_sizes}` : ''} · {c.bills} bill{Number(c.bills) === 1 ? '' : 's'}</div>
+                <div className="text-xs text-stone-500">{c.phone}{c.area ? ` · ${c.area}` : ''}{c.preferred_sizes ? ` · size ${c.preferred_sizes}` : ''} · {c.bills} bill{Number(c.bills) === 1 ? '' : 's'}</div>
               </div>
               <div className="text-right text-xs">
                 <div className="num text-sm font-semibold">{inr(c.lifetime_value)}</div>
@@ -35,7 +37,7 @@ export default function Customers() {
           <thead className="border-b border-stone-200 bg-stone-50"><tr><th className="th">Customer</th><th className="th">Sizes</th><th className="th text-right">Bills</th><th className="th text-right">Lifetime</th><th className="th text-right">Points</th><th className="th text-right">Advance</th><th className="th text-right">Khata due</th><th className="th">Last visit</th></tr></thead>
           <tbody className="divide-y divide-stone-100">{(rows || []).map((c) => (
             <tr key={c.id} className="cursor-pointer hover:bg-stone-50" onClick={() => setOpenId(c.id)}>
-              <td className="td"><div className="font-medium">{c.name}</div><div className="text-xs text-stone-500">{c.phone}</div></td>
+              <td className="td"><div className="font-medium">{c.name}</div><div className="text-xs text-stone-500">{c.phone}{c.area ? ` · ${[c.area, c.district].filter(Boolean).join(', ')}` : ''}</div></td>
               <td className="td">{c.preferred_sizes}</td>
               <td className="td num text-right">{c.bills}</td>
               <td className="td num text-right">{inr(c.lifetime_value)}</td>
@@ -56,7 +58,9 @@ export default function Customers() {
 
 function CustomerForm({ c, onClose, onSaved }) {
   const toast = useToast();
-  const [f, setF] = useState({ phone: c.phone, name: c.name, email: c.email || '', stateCode: c.state_code || c.stateCode || '', gstin: c.gstin || '', preferredSizes: c.preferred_sizes || '', notes: c.notes || '' });
+  const { settings } = useAuth();
+  const [f, setF] = useState({ phone: c.phone, name: c.name, email: c.email || '', stateCode: c.state_code || c.stateCode || settings?.stateCode || '', gstin: c.gstin || '', preferredSizes: c.preferred_sizes || '', notes: c.notes || '',
+    address: c.address || '', area: c.area || '', district: c.district || '', pincode: c.pincode || '' });
   const save = async () => {
     try { c.id ? await api.put('/customers/' + c.id, f) : await api.post('/customers', f); toast('Saved'); onSaved(); }
     catch (e) { toast(e.message, 'error'); }
@@ -64,10 +68,10 @@ function CustomerForm({ c, onClose, onSaved }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
     <Modal title={c.id ? 'Edit customer' : 'New customer'} onClose={onClose} footer={<><button className="btn-ghost" onClick={onClose}>Cancel</button><button className="btn-primary" onClick={save}>Save</button></>}>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Mobile"><input className="input" inputMode="numeric" maxLength={10} value={f.phone} onChange={set('phone')} /></Field>
         <Field label="Name"><input className="input" value={f.name} onChange={set('name')} /></Field>
-        <Field label="State (place of supply)"><select className="input" value={f.stateCode} onChange={set('stateCode')}><option value="">—</option>{Object.entries(STATES).map(([k, n]) => <option key={k} value={k}>{k} — {n}</option>)}</select></Field>
+        <div className="col-span-2"><span className="label">Address</span><AddressFields value={f} onChange={setF} /></div>
         <Field label="GSTIN (B2B)"><input className="input" value={f.gstin} onChange={set('gstin')} /></Field>
         <Field label="Email"><input className="input" value={f.email} onChange={set('email')} /></Field>
         <Field label="Preferred sizes"><input className="input" value={f.preferredSizes} onChange={set('preferredSizes')} placeholder="e.g. M kurti, 36 blouse" /></Field>
@@ -98,7 +102,7 @@ function CustomerDetail({ id, onClose, onEdit }) {
     <>
       <Modal title={c.name} onClose={onClose} size="xl" footer={<button className="btn-ghost" onClick={() => onEdit(c)}>Edit details</button>}>
         <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-stone-600">
-          <span>📱 {c.phone}</span>{c.state_code && <span>{STATES[c.state_code]}</span>}{c.gstin && <span>GSTIN {c.gstin}</span>}
+          <span>📱 {c.phone}</span>{(c.address || c.area) && <span>📍 {[c.address, placeLine(c)].filter(Boolean).join(', ')}</span>}{c.state_code && c.state_code !== '33' && <span>{STATES[c.state_code]}</span>}{c.gstin && <span>GSTIN {c.gstin}</span>}
           {c.preferred_sizes && <span>Prefers: <b>{c.preferred_sizes}</b></span>}
           {c.sizeHistory.length > 0 && <span>Bought sizes: {c.sizeHistory.map((s) => `${s.size} (${s.qty})`).join(', ')}</span>}
         </div>

@@ -121,3 +121,10 @@ export function upiLink(settings, amount, note) {
   const p = new URLSearchParams({ pa: settings.upiVpa, pn: settings.upiPayeeName || settings.storeName, am: Number(amount).toFixed(2), cu: 'INR', tn: note || 'Bill payment' });
   return 'upi://pay?' + p.toString().replace(/\+/g, '%20');
 }
+
+/** States for a dropdown: names only, the shop's state first, the rest A–Z. */
+import { STATES as _ST } from '@shared/gst.js';
+export const stateOptions = (home) => [
+  ...(home && _ST[home] ? [[home, _ST[home]]] : []),
+  ...Object.entries(_ST).filter(([c]) => c !== home).sort((a, b) => a[1].localeCompare(b[1])),
+];

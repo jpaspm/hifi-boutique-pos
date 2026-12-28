@@ -109,7 +109,7 @@ export function InvoiceA4({ bill, s }) {
         </td>
       </tr></tbody></table>
       <table style={{ marginTop: 8 }}><tbody><tr>
-        <td style={{ width: '50%' }}><b>Bill to:</b> {bill.customer_name || 'Walk-in customer'}<br />{bill.customer_phone && <>Mobile: {bill.customer_phone}<br /></>}{bill.customer_gstin && <>GSTIN: {bill.customer_gstin}</>}</td>
+        <td style={{ width: '50%' }}><b>Bill to:</b> {bill.customer_name || 'Walk-in customer'}<br />{(bill.customer?.address || bill.customer?.area) && <>{[bill.customer.address, bill.customer.area, [bill.customer.district, bill.customer.pincode].filter(Boolean).join(' ')].filter(Boolean).join(', ')}<br /></>}{bill.customer_phone && <>Mobile: {bill.customer_phone}<br /></>}{bill.customer_gstin && <>GSTIN: {bill.customer_gstin}</>}</td>
         <td><b>Place of supply:</b> {bill.place_of_supply}-{STATES[bill.place_of_supply]}<br />Supply type: {inter ? 'Inter-state (IGST)' : 'Intra-state (CGST + SGST)'}<br />Prices: {bill.price_mode === 'INCLUSIVE' ? 'inclusive of GST' : 'exclusive of GST'}</td>
       </tr></tbody></table>
       <table style={{ marginTop: 8 }}>

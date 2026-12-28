@@ -3,6 +3,7 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { inr, STATES } from '../lib/util.js';
 import { useToast } from './ui.jsx';
+import AddressFields, { placeLine } from './AddressFields.jsx';
 
 /** Quick customer lookup / create by 10-digit mobile number. */
 const CustomerBox = forwardRef(function CustomerBox({ customer, onChange }, ref) {
@@ -31,7 +32,7 @@ const CustomerBox = forwardRef(function CustomerBox({ customer, onChange }, ref)
         <div className="flex items-start justify-between gap-2">
           <div>
             <div className="font-semibold text-stone-900">{customer.name}</div>
-            <div className="text-xs text-stone-600">{customer.phone}{customer.state_code && customer.state_code !== settings?.stateCode ? ` · ${STATES[customer.state_code]}` : ''}{customer.preferred_sizes ? ` · Size ${customer.preferred_sizes}` : ''}</div>
+            <div className="text-xs text-stone-600">{customer.phone}{customer.area ? ` · ${placeLine(customer)}` : ''}{customer.state_code && customer.state_code !== settings?.stateCode ? ` · ${STATES[customer.state_code]}` : ''}{customer.preferred_sizes ? ` · Size ${customer.preferred_sizes}` : ''}</div>
           </div>
           <button className="text-xs text-brand-700 underline" onClick={() => onChange(null)}>Change</button>
         </div>
@@ -50,9 +51,7 @@ const CustomerBox = forwardRef(function CustomerBox({ customer, onChange }, ref)
       <form onSubmit={create} className="space-y-2 rounded-xl bg-amber-50 p-3 ring-1 ring-amber-200">
         <div className="text-xs font-semibold text-amber-800">New customer · {creating.phone}</div>
         <input autoFocus className="input" placeholder="Customer name" value={creating.name} onChange={(e) => setCreating({ ...creating, name: e.target.value })} />
-        <select className="input" value={creating.stateCode} onChange={(e) => setCreating({ ...creating, stateCode: e.target.value })}>
-          {Object.entries(STATES).map(([c, n]) => <option key={c} value={c}>{c} — {n}</option>)}
-        </select>
+        <AddressFields compact value={creating} onChange={setCreating} />
         <div className="flex gap-2">
           <button className="btn-primary btn-sm" disabled={busy || !creating.name.trim()}>Save</button>
           <button type="button" className="btn-ghost btn-sm" onClick={() => setCreating(null)}>Cancel</button>

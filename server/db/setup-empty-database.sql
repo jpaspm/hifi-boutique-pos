@@ -34,7 +34,8 @@ CREATE TABLE settings (
   label_gap_mm       NUMERIC(4,1) NOT NULL DEFAULT 2,
   barcode_format     TEXT NOT NULL DEFAULT 'CODE128' CHECK (barcode_format IN ('CODE128','EAN13')),
   label_style        TEXT NOT NULL DEFAULT 'GARMENT' CHECK (label_style IN ('GARMENT','JEWELLERY')),
-  label_rotate       BOOLEAN NOT NULL DEFAULT FALSE           -- print sideways (narrow jewellery tags)
+  label_rotate       BOOLEAN NOT NULL DEFAULT FALSE,          -- print sideways (narrow jewellery tags)
+  store_district     TEXT NOT NULL DEFAULT 'Namakkal'        -- villages of this district are listed first
 );
 
 CREATE TABLE doc_counters (
@@ -108,7 +109,11 @@ CREATE TABLE customers (
   loyalty_points  NUMERIC(12,2) NOT NULL DEFAULT 0,
   advance_balance NUMERIC(12,2) NOT NULL DEFAULT 0,   -- store owes customer (advance / deposit)
   due_balance     NUMERIC(12,2) NOT NULL DEFAULT 0,   -- customer owes store (khata / credit sale)
-  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  address         TEXT,             -- door no / street
+  area            TEXT,             -- village / town
+  district        TEXT,
+  pincode         TEXT
 );
 
 -- ---------------------------------------------------------------- invoices

@@ -190,6 +190,16 @@ Tablets on the same Wi-Fi open `http://<pc-ip>:4000`. To keep it running after r
 * Tag any bill line with ✂ **Alteration**: notes (quick chips for sleeve, waist, hem, blouse stitching, fall & pico), a ready-by date and a status (Pending → In progress → Ready for pickup → Delivered).
 * Jobs that aren't on a bill (for example, the customer's own saree) can be added directly. Overdue jobs are highlighted, and "Notify" opens a WhatsApp "ready for pickup" message.
 
+### Customer address: Tamil Nadu villages, districts and pincodes
+* Type a few letters of a village or town, or a pincode, and pick it from the list. The district and pincode fill in by themselves.
+* The list covers 11,733 Tamil Nadu villages and towns across all 38 districts. It comes from the India Post pincode directory (data.gov.in, Open Government Data Licence – India) and is stored in `shared/tn-places.json`.
+* Villages in the shop's district (**Settings → Shop's district**, default Namakkal) are listed first.
+* A village that isn't on the list can just be typed in. After that it's suggested for later customers too.
+* For customers from another state, tick "Customer from another state" and pick the state. The bill then uses IGST.
+* Search customers by village or pincode. The A4 invoice prints the customer's address.
+* The billing screen shows "Tamil Nadu · local sale (CGST + SGST)" instead of a state-code dropdown. "Change" picks another state.
+* The server upgrades the database by itself when it starts (`db/migrations`), so new versions need no manual database step.
+
 ### Reports, day closing and audit
 * **Z-report:**
   * Sales, returns, discounts and GST collected (CGST, SGST, IGST)

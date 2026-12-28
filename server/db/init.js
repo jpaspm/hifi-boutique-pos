@@ -39,12 +39,12 @@ const CATALOGUE = [
   ['Fabric', 'Silk Cotton Blouse Material', 'FB-205', '5212', 'FIXED', 5, 'Silk Cotton', [''], ['Maroon', 'Bottle Green'], 160, 349, 299, 'MTR'],
 ];
 
-const CUSTOMERS = [
-  ['9876543210', 'Priya Sharma', '33', 'M', 'Prefers pastel colours'],
-  ['9845012345', 'Ananya Rao', '33', 'S', null],
-  ['9123456780', 'Fatima Khan', '29', 'L', 'Bengaluru — ships orders (inter-state)'],
-  ['9988776655', 'Lakshmi Iyer', '33', 'XL', 'Bridal order — blouse stitching'],
-  ['9741122334', 'Divya Menon', '32', 'M', null],
+const CUSTOMERS = [ // phone, name, state, size, notes, village / town, district, pincode
+  ['9876543210', 'Priya Sharma', '33', 'M', 'Prefers pastel colours', 'Kandampalayam', 'Namakkal', '637203'],
+  ['9845012345', 'Ananya Rao', '33', 'S', null, 'Paramathi', 'Namakkal', '637207'],
+  ['9123456780', 'Fatima Khan', '29', 'L', 'Bengaluru — ships orders (inter-state)', 'Bengaluru', 'Bengaluru Urban', '560001'],
+  ['9988776655', 'Lakshmi Iyer', '33', 'XL', 'Bridal order — blouse stitching', 'Velur', 'Namakkal', '638182'],
+  ['9741122334', 'Divya Menon', '32', 'M', null, null, null, null],
 ];
 
 const daysAgo = (d, h = 12, m = 0) => { const t = new Date(); t.setDate(t.getDate() - d); t.setHours(h, m, 0, 0); return t; };
@@ -90,9 +90,9 @@ async function main() {
         await moveStock(c, { variantId: id, change: qty, type: 'OPENING', note: 'Opening stock', userId: 1, at: opening });
       }
     }
-    for (const [phone, name, state, size, notes] of CUSTOMERS) {
-      await c.query('INSERT INTO customers (phone, name, state_code, preferred_sizes, notes, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
-        [phone, name, state, size, notes, daysAgo(90)]);
+    for (const [phone, name, state, size, notes, area, district, pincode] of CUSTOMERS) {
+      await c.query('INSERT INTO customers (phone, name, state_code, preferred_sizes, notes, area, district, pincode, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+        [phone, name, state, size, notes, area, district, pincode, daysAgo(90)]);
     }
     // An advance taken for a custom bridal order
     await c.query('UPDATE customers SET advance_balance = 5000 WHERE phone = $1', ['9988776655']);

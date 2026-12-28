@@ -56,7 +56,7 @@ router.get('/sales/:id', ah(async (req, res) => {
     q('SELECT * FROM invoice_items WHERE invoice_id = $1 ORDER BY qty < 0 DESC, id', [inv.id]),
     q('SELECT * FROM payments WHERE invoice_id = $1 ORDER BY id', [inv.id]),
     q('SELECT * FROM alterations WHERE invoice_id = $1 ORDER BY id', [inv.id]),
-    inv.customer_id ? one('SELECT id, name, phone, loyalty_points, advance_balance, due_balance, state_code FROM customers WHERE id = $1', [inv.customer_id]) : null,
+    inv.customer_id ? one('SELECT id, name, phone, loyalty_points, advance_balance, due_balance, state_code, address, area, district, pincode FROM customers WHERE id = $1', [inv.customer_id]) : null,
   ]);
   const creditNote = await one('SELECT * FROM credit_notes WHERE source_invoice_id = $1', [inv.id]);
   if (req.user.role !== 'ADMIN') items.rows.forEach((r) => delete r.cost_price);
@@ -97,7 +97,7 @@ router.get('/customers', ah(async (req, res) => {
     `SELECT c.*, (SELECT count(*)::int FROM invoices WHERE customer_id = c.id AND status = 'COMPLETED' AND doc_type = 'SALE') AS bills,
             (SELECT COALESCE(sum(grand_total),0) FROM invoices WHERE customer_id = c.id AND status = 'COMPLETED') AS lifetime_value,
             (SELECT max(created_at) FROM invoices WHERE customer_id = c.id) AS last_visit
-       FROM customers c ${term ? 'WHERE c.phone LIKE $1 OR c.name ILIKE $1' : ''}
+       FROM customers c ${term ? 'WHERE c.phone LIKE $1 OR c.name ILIKE $1 OR c.area ILIKE $1 OR c.district ILIKE $1 OR c.pincode LIKE $1' : ''}
       ORDER BY last_visit DESC NULLS LAST, c.name LIMIT 200`, term ? [`%${term}%`] : []);
   res.json(rows);
 }));
@@ -126,7 +126,9 @@ router.get('/customers/:id', ah(async (req, res) => {
 function customerFields(b) {
   if (!isPhone(b.phone)) throw bad('Enter a valid 10-digit mobile number');
   if (!String(b.name || '').trim()) throw bad('Customer name is required');
-  return [b.phone, b.name.trim(), b.email || null, b.stateCode || null, b.gstin || null, b.preferredSizes || null, b.notes || null];
+  if (b.pincode && !/^\d{6}$/.test(String(b.pincode))) throw bad('Pincode must be 6 digits');
+  const t = (v) => (String(v ?? '').trim() || null);
+  return [b.phone, b.name.trim(), t(b.email), b.stateCode || null, t(b.gstin), t(b.preferredSizes), t(b.notes), t(b.address), t(b.area), t(b.district), t(b.pincode)];
 }
 
 router.post('/customers', ah(async (req, res) => {
@@ -134,13 +136,15 @@ router.post('/customers', ah(async (req, res) => {
   const existing = await one('SELECT id FROM customers WHERE phone = $1', [vals[0]]);
   if (existing) throw bad('A customer with this mobile number already exists');
   res.json(await one(
-    `INSERT INTO customers (phone, name, email, state_code, gstin, preferred_sizes, notes) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`, vals));
+    `INSERT INTO customers (phone, name, email, state_code, gstin, preferred_sizes, notes, address, area, district, pincode)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`, vals));
 }));
 
 router.put('/customers/:id', ah(async (req, res) => {
   const vals = customerFields(req.body);
   res.json(await one(
-    `UPDATE customers SET phone=$2, name=$3, email=$4, state_code=$5, gstin=$6, preferred_sizes=$7, notes=$8 WHERE id = $1 RETURNING *`,
+    `UPDATE customers SET phone=$2, name=$3, email=$4, state_code=$5, gstin=$6, preferred_sizes=$7, notes=$8,
+        address=$9, area=$10, district=$11, pincode=$12 WHERE id = $1 RETURNING *`,
     [req.params.id, ...vals]));
 }));
 

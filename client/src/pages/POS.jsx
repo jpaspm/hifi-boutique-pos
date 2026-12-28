@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { computeBill } from '@shared/gst.js';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
-import { beep, fmtDateTime, fmtQty, inr, normQty, STATES, useStockStream } from '../lib/util.js';
+import { beep, fmtDateTime, fmtQty, inr, normQty, stateOptions, STATES, useStockStream } from '../lib/util.js';
 import VariantSearch from '../components/VariantSearch.jsx';
 import CustomerBox from '../components/CustomerBox.jsx';
 import PaymentModal from '../components/PaymentModal.jsx';
@@ -26,6 +26,7 @@ export default function POS() {
 
   const placeOfSupply = posOverride || customer?.state_code || settings.stateCode;
   const interstate = placeOfSupply !== settings.stateCode;
+  const [editPos, setEditPos] = useState(false);
 
   const bill = useMemo(() => computeBill({ lines, cartDiscount, priceMode: settings.priceMode, interstate, settings }), [lines, cartDiscount, settings, interstate]);
   const needsPin = !isAdmin && bill.maxDiscountPct > Number(settings.discountPinPct);
@@ -229,12 +230,21 @@ export default function POS() {
           <div className="label">Customer <span className="kbd">F3</span></div>
           <CustomerBox ref={custRef} customer={customer} onChange={(c) => { setCustomer(c); setPosOverride(''); }} />
         </div>
-        <Field label="Place of supply">
-          <select className="input" value={placeOfSupply} onChange={(e) => setPosOverride(e.target.value)}>
-            {Object.entries(STATES).map(([c, n]) => <option key={c} value={c}>{c} — {n}</option>)}
-          </select>
-          <span className="mt-1 block text-xs text-stone-500">{interstate ? 'Inter-state sale → IGST' : 'Intra-state sale → CGST + SGST'} · prices {settings.priceMode === 'INCLUSIVE' ? 'include' : 'exclude'} GST</span>
-        </Field>
+        {/* Place of supply decides CGST + SGST (same state) or IGST (other state). Usually the shop's own state. */}
+        <div className={`rounded-lg px-3 py-2 text-xs ${interstate ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-stone-50 text-stone-600'}`}>
+          <div className="flex items-center gap-2">
+            <span className="flex-1">
+              {interstate ? <>Sale to <b>{STATES[placeOfSupply]}</b> · IGST</> : <><b>{STATES[placeOfSupply]}</b> · local sale (CGST + SGST)</>}
+              {' · '}prices {settings.priceMode === 'INCLUSIVE' ? 'include' : 'exclude'} GST
+            </span>
+            {!editPos && <button className="shrink-0 underline" onClick={() => setEditPos(true)}>Change</button>}
+          </div>
+          {editPos && (
+            <select autoFocus className="input mt-2" value={placeOfSupply} onChange={(e) => { setPosOverride(e.target.value); setEditPos(false); }} onBlur={() => setEditPos(false)}>
+              {stateOptions(settings.stateCode).map(([c, n]) => <option key={c} value={c}>{n}{c === settings.stateCode ? ' (this shop)' : ''}</option>)}
+            </select>
+          )}
+        </div>
 
         <div className="space-y-1 rounded-xl bg-stone-50 p-3 text-sm">
           <Row l={`Items (${[lines.filter((l) => l.unit !== 'MTR').reduce((a, l) => a + l.qty, 0) + ' pcs',
