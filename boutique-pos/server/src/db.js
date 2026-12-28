@@ -16,6 +16,15 @@ export const pool = new pg.Pool({
 
 export const TZ = process.env.STORE_TZ || 'Asia/Kolkata';
 
+/** Which database the app will use, with the password hidden (printed at startup). */
+export function describeDb() {
+  const raw = process.env.DATABASE_URL;
+  if (raw === undefined) return process.env.PGHOST ? `PGHOST ${process.env.PGHOST}` : 'DATABASE_URL is NOT SET - the app will try localhost:5432 and fail';
+  if (!raw.trim()) return 'DATABASE_URL is EMPTY - check the variable reference';
+  try { const u = new URL(raw); return `${u.protocol}//${u.username}:****@${u.host}${u.pathname}`; }
+  catch { return 'DATABASE_URL is not a valid address (quotes, spaces or a # in the password?)'; }
+}
+
 export const q = (text, params) => pool.query(text, params);
 export const one = async (text, params) => (await pool.query(text, params)).rows[0];
 

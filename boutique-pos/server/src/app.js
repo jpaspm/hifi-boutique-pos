@@ -21,7 +21,13 @@ app.get('/api/health', async (req, res) => {
     const row = r.rows[0];
     res.json({ ok: true, database: 'connected', tables: row.tables ? 'present' : 'missing - run npm run db:empty', users: row.users });
   } catch (e) {
-    res.status(500).json({ ok: false, database: 'error', code: e.code || null, message: String(e.message || e).slice(0, 200) });
+    // Connection failures can arrive as an AggregateError with an empty message: show the inner errors
+    const inner = Array.isArray(e.errors) ? e.errors.map((x) => `${x.code || ''} ${x.message || ''}`.trim()).join('; ') : '';
+    res.status(500).json({
+      ok: false, database: 'error', code: e.code || e.errors?.[0]?.code || null,
+      message: String(e.message || inner || e).slice(0, 300),
+      host: (() => { try { return new URL(process.env.DATABASE_URL).host; } catch { return process.env.DATABASE_URL ? 'unreadable DATABASE_URL' : 'DATABASE_URL not set'; } })(),
+    });
   }
 });
 app.use('/api', publicRoutes);
@@ -40,7 +46,9 @@ app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 export const errorHandler = (err, _req, res, _next) => {
   const status = err.status || (err.code === '23505' ? 409 : 500);
   if (status >= 500) console.error(err);
-  const message = err.code === '23505' ? `Duplicate value: ${err.detail || 'already exists'}` : err.message || 'Server error';
+  const inner = Array.isArray(err.errors) ? err.errors.map((x) => x.message).filter(Boolean).join('; ') : '';
+  const message = err.code === '23505' ? `Duplicate value: ${err.detail || 'already exists'}`
+    : err.message || (inner ? `Database connection failed: ${inner}` : 'Server error');
   res.status(status).json({ error: message });
 };
 app.use(errorHandler);
