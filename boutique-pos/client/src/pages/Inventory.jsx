@@ -40,6 +40,8 @@ function LowStock() {
 
 function Inward({ onDone }) {
   const toast = useToast();
+  const nav = useNavigate();
+  const [printLabels, setPrintLabels] = useState(true);
   const [head, setHead] = useState({ supplier: '', billNo: '', billDate: todayISO(), notes: '' });
   const [items, setItems] = useState([]);
   const [busy, setBusy] = useState(false);
@@ -51,7 +53,17 @@ function Inward({ onDone }) {
   const total = items.reduce((a, i) => a + Number(i.qty || 0) * Number(i.costPrice || 0), 0);
   const save = async () => {
     setBusy(true);
-    try { await api.post('/inventory/inward', { ...head, items }); toast(`Stock added — ${items.length} item${items.length > 1 ? 's' : ''}`); setItems([]); onDone(); }
+    try {
+      await api.post('/inventory/inward', { ...head, items });
+      toast(`Stock added — ${items.length} item${items.length > 1 ? 's' : ''}`);
+      if (printLabels) {
+        // One label per piece received (a fabric roll gets one label)
+        const copies = Object.fromEntries(items.map((it) => [it.variantId, it.unit === 'MTR' ? 1 : Math.max(0, Math.round(Number(it.qty) || 0))]));
+        nav('/labels', { state: { variantIds: items.map((it) => it.variantId), copies } });
+        return;
+      }
+      setItems([]); onDone();
+    }
     catch (e) { toast(e.message, 'error'); } finally { setBusy(false); }
   };
   return (
@@ -79,10 +91,11 @@ function Inward({ onDone }) {
           </table>
         )}
         <div className="mt-3 flex items-center justify-end gap-4">
+          <label className="mr-auto flex items-center gap-2 text-sm"><input type="checkbox" checked={printLabels} onChange={(e) => setPrintLabels(e.target.checked)} /> Print labels for the pieces received</label>
           <span className="text-sm">Purchase value <b className="num">{inr(total)}</b></span>
           <button className="btn-primary" disabled={!items.length || busy} onClick={save}>Save inward entry</button>
         </div>
-        <p className="mt-2 text-xs text-stone-500">Entering a cost updates the variant's cost price (used for margin reports). Print tags for new stock from Barcode Labels.</p>
+        <p className="mt-2 text-xs text-stone-500">Entering a cost updates the variant's cost price (used for margin reports). With “Print labels” ticked, the label screen opens with one label per piece received, so you print exactly what you need.</p>
       </div>
     </div>
   );

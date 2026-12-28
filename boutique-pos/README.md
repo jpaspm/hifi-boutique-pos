@@ -144,6 +144,13 @@ Tablets on the same Wi-Fi open `http://<pc-ip>:4000`. To keep it running after r
 * Presets for 50 × 25 mm 1-up and 2-up, 38 × 25 mm 2-up, 40 × 30 mm and 50 × 38 mm, plus fully custom size, columns and gap.
 * Each tag shows store name, product, size and colour, the barcode and number, and **MRP ₹X (Incl. of all taxes)**.
 * The browser print dialog opens with `@page` set to the exact label size. See `docs/HARDWARE.md`.
+* **Printers without a gap sensor** (receipt / 2-in-1 printers such as the Posiflow KP-307): *Fine-tune for this printer* sets the gap between labels and moves the print up or down. It is saved on each computer.
+* **Saving labels:**
+  * **Test print (1 row)** prints one row with the label border, so you can check alignment on plain receipt paper first.
+  * **Stock inward** opens the label screen with one label per piece received.
+  * On 2-up and 3-up rolls, **Skip labels at start** uses up a half-used row, and a warning offers to fill an empty last row.
+  * A confirmation appears before printing more than 40 labels.
+  * Each label is sized 0.3 mm short of the page, so the browser never adds a trailing blank label.
 
 ### Billing screen (scanner-first)
 * The scan box is **always focused**. A scan adds the item, or adds 1 to its quantity if it's already in the cart, with a beep. An unknown code gives a low error beep.

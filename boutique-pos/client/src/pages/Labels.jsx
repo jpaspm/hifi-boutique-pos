@@ -35,7 +35,8 @@ export default function Labels() {
 
   useEffect(() => {
     const ids = loc.state?.variantIds;
-    if (ids?.length) api.get('/variants?ids=' + ids.join(',')).then((vs) => setQueue(vs.map(toRow)));
+    const copies = loc.state?.copies || {};
+    if (ids?.length) api.get('/variants?ids=' + ids.join(',')).then((vs) => setQueue(vs.map((v) => ({ ...toRow(v), copies: copies[v.variantId] ?? 1 })).filter((r) => Number(r.copies) > 0)));
   }, [loc.state]);
 
   const add = (v, qty = 1) => setQueue((q) => {
@@ -47,13 +48,33 @@ export default function Labels() {
   const count = queue.reduce((a, q) => a + (Number(q.copies) || 0), 0);
   const pageW = Number(cfg.labelColumns) * Number(cfg.labelWidthMm) + (Number(cfg.labelColumns) - 1) * Number(cfg.labelGapMm);
 
-  const doPrint = () => print(<LabelSheet items={queue} s={s} />, { size: `${pageW}mm ${pageH}mm`, margin: '0' });
+  const [skip, setSkip] = useState(0);        // blank labels at the start (half-used row on a 2-up roll)
+  const [outline, setOutline] = useState(false);
+  const cols = Number(cfg.labelColumns) || 1;
+  const skipN = Math.min(cols - 1, Number(skip) || 0);
+  const rows = Math.ceil((count + skipN) / cols);
+  const emptyAtEnd = count ? rows * cols - (count + skipN) : 0;
+  const pageOpts = { size: `${pageW}mm ${pageH}mm`, margin: '0' };
+  const sample = { productName: 'Anarkali Kurti Set', designCode: 'AN-101', size: 'M', color: 'Rani Pink', barcode: '2900000010109', mrp: 2899 };
+
+  const doPrint = () => {
+    if (count > 40 && !window.confirm(`Print ${count} labels (${rows} rows)?\n\nTip: do a Test print first if you changed the label roll or the printer.`)) return;
+    print(<LabelSheet items={queue} s={s} skip={skipN} outline={outline} />, pageOpts);
+    if (skipN) setSkip(0);
+  };
+  // One row only, with the label border drawn: check alignment on plain receipt paper before using real labels
+  const testPrint = () => print(<LabelSheet items={[{ ...(queue[0] || sample), copies: cols }]} s={s} outline />, pageOpts);
+  // Top up the last item so the last row of a 2-up / 3-up roll isn't left half empty
+  const fillRow = () => setQueue(queue.map((q, i) => (i === queue.length - 1 ? { ...q, copies: Number(q.copies) + emptyAtEnd } : q)));
   const saveDefault = async () => { await api.put('/settings', cfg); await refreshSettings(); toast('Label size saved as default'); };
 
   return (
     <div>
       <PageHeader title="Barcode label studio" sub="Queue items, set copies, and print tags sized exactly to your label roll"
-        actions={<button className="btn-primary" disabled={!count} onClick={doPrint}>🖨 Print {count} labels</button>} />
+        actions={<>
+          <button className="btn-ghost" onClick={testPrint} title="Prints one row with the label border, to check alignment">🧪 Test print (1 row)</button>
+          <button className="btn-primary" disabled={!count} onClick={doPrint}>🖨 Print {count} label{count === 1 ? '' : 's'}{cols > 1 && count ? ` · ${rows} rows` : ''}</button>
+        </>} />
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
         <div className="space-y-3">
           <div className="card p-3"><VariantSearch onPick={add} placeholder="Scan or search items to add to the print queue" /></div>
@@ -74,6 +95,10 @@ export default function Labels() {
               <button className="btn-ghost btn-sm" onClick={() => setQueue(queue.map((q) => ({ ...q, copies: q.unit === 'MTR' ? 1 : Math.max(0, Math.round(q.stock)) })))}>Copies = stock in hand</button>
               <button className="btn-ghost btn-sm" onClick={() => setQueue(queue.map((q) => ({ ...q, copies: 1 })))}>1 each</button>
               <button className="btn-ghost btn-sm ml-auto text-red-600" onClick={() => setQueue([])}>Clear queue</button>
+            </div>}
+            {emptyAtEnd > 0 && <div className="flex items-center gap-2 border-t border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              The last row will have {emptyAtEnd} empty label{emptyAtEnd > 1 ? 's' : ''}. Next time, set “Skip labels at start” to use {emptyAtEnd > 1 ? 'them' : 'it'}, or
+              <button className="btn-ghost btn-sm" onClick={fillRow}>add {emptyAtEnd} more cop{emptyAtEnd > 1 ? 'ies' : 'y'} of the last item</button>
             </div>}
           </div>
         </div>
@@ -98,16 +123,31 @@ export default function Labels() {
                 <Field label="Move print down mm" hint="Use a minus value to move up, e.g. -1.5"><input className="input num" value={calib.labelOffsetMm} onChange={(e) => setCalib({ ...calib, labelOffsetMm: e.target.value.replace(/[^\d.-]/g, '') })} /></Field>
               </div>
             </div>
+            <div className="grid grid-cols-2 gap-2">
+              {cols > 1 && <Field label="Skip labels at start" hint="Labels already used in the first row of the roll">
+                <select className="input" value={skipN} onChange={(e) => setSkip(Number(e.target.value))}>{Array.from({ length: cols }).map((_, k) => <option key={k} value={k}>{k === 0 ? 'None' : `${k} (start at label ${k + 1})`}</option>)}</select></Field>}
+              <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={outline} onChange={(e) => setOutline(e.target.checked)} /> Print label border (for testing on plain paper)</label>
+            </div>
             <p className="text-xs text-stone-500">Page size sent to the printer: <b>{pageW} × {pageH} mm</b>. Create the same paper size in the printer driver, select it in the print dialog, and set margins to None.</p>
             {isAdmin && <button className="btn-ghost btn-sm" onClick={saveDefault}>Save as default</button>}
           </div>
+          <details className="card p-4 text-sm">
+            <summary className="cursor-pointer font-semibold">How to avoid wasting labels</summary>
+            <ol className="mt-2 list-decimal space-y-1 pl-5 text-stone-600">
+              <li>After changing the roll, press <b>Test print</b> with plain receipt paper loaded first. Fix the gap and position, then load the labels.</li>
+              <li>Print only what you need: open labels from <b>Stock inward</b> (one per piece received) instead of “Copies = stock”.</li>
+              <li>Queue all items and print once. Every separate print job can feed an extra blank label.</li>
+              <li>On a 2-up roll, use <b>Skip labels at start</b> when the last job left one label unused.</li>
+              <li>In the Windows printer settings: paper size = this page size, cut = none, feed after print = 0.</li>
+            </ol>
+          </details>
           <div className="card p-4">
             <div className="mb-2 font-semibold">Preview (actual size)</div>
             <div className="overflow-x-auto rounded-lg bg-stone-100 p-3">
               <div className="flex bg-white shadow-sm ring-1 ring-stone-300" style={{ width: `${pageW}mm`, gap: `${cfg.labelGapMm}mm` }}>
                 {Array.from({ length: Number(cfg.labelColumns) }).map((_, k) => (
                   <div key={k} className="ring-1 ring-dashed ring-stone-300">
-                    <Tag t={queue[k] || queue[0] || { productName: 'Anarkali Kurti Set', designCode: 'AN-101', size: 'M', color: 'Rani Pink', barcode: '2900000010109', mrp: 2899 }} s={s}
+                    <Tag t={queue[k] || queue[0] || sample} s={s}
                       w={Number(cfg.labelWidthMm)} h={Number(cfg.labelHeightMm)} barH={Math.max(18, (Number(cfg.labelHeightMm) - 15) * 3.4)} />
                   </div>
                 ))}

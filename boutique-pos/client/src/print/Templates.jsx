@@ -163,21 +163,32 @@ export function InvoiceA4({ bill, s }) {
 }
 
 // ------------------------------------------------------------------------ barcode labels
-/** items: [{ productName, size, color, barcode, mrp, copies }] */
-export function LabelSheet({ items, s }) {
+/**
+ * items: [{ productName, size, color, barcode, mrp, copies }]
+ * skip:    leave this many labels blank at the start (use up a half-used row on a 2-up / 3-up roll)
+ * outline: draw the label border (for a test print on plain receipt paper)
+ */
+export function LabelSheet({ items, s, skip = 0, outline = false }) {
   const w = Number(s.labelWidthMm || 50), h = Number(s.labelHeightMm || 25), cols = Number(s.labelColumns || 1), gap = Number(s.labelGapMm || 0);
   // For printers without a gap sensor (most receipt printers): each page = one label + the gap below it,
   // and the print can be nudged up/down to sit centred on the label.
   const rowGap = Number(s.labelRowGapMm || 0), offset = Number(s.labelOffsetMm || 0);
   const tags = items.flatMap((it) => Array.from({ length: Math.max(0, Number(it.copies) || 0) }, () => it));
+  const cells = [...Array.from({ length: Math.max(0, Math.min(cols - 1, Number(skip) || 0)) }, () => null), ...tags];
   const rows = [];
-  for (let i = 0; i < tags.length; i += cols) rows.push(tags.slice(i, i + cols));
+  for (let i = 0; i < cells.length; i += cols) rows.push(cells.slice(i, i + cols));
   const barH = Math.max(18, (h - 15) * 3.4); // px, leaves room for text lines
+  // 0.3 mm shorter than the page so rounding never spills onto an extra (wasted) blank label
+  const rowH = `calc(${h + rowGap}mm - 0.3mm)`;
   return (
     <div>
       {rows.map((row, r) => (
-        <div key={r} className="label-row" style={{ width: `${cols * w + (cols - 1) * gap}mm`, height: `${h + rowGap}mm`, gap: `${gap}mm` }}>
-          {row.map((t, k) => <div key={k} style={{ marginTop: `${offset}mm` }}><Tag t={t} s={s} w={w} h={h} barH={barH} /></div>)}
+        <div key={r} className="label-row" style={{ width: `${cols * w + (cols - 1) * gap}mm`, height: rowH, gap: `${gap}mm` }}>
+          {row.map((t, k) => (
+            <div key={k} className={outline ? 'label-outline' : ''} style={{ marginTop: `${offset}mm`, width: `${w}mm`, height: `${h}mm`, flex: 'none' }}>
+              {t && <Tag t={t} s={s} w={w} h={h} barH={barH} />}
+            </div>
+          ))}
         </div>
       ))}
     </div>
