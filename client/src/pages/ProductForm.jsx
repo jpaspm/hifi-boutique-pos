@@ -4,6 +4,7 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useLoad } from '../lib/util.js';
 import { Field, PageHeader, useToast } from '../components/ui.jsx';
+import { csvToProducts } from '../lib/csv.js';
 
 const HSN = [
   ['5007', 'Silk sarees / silk fabric'], ['5208', 'Cotton sarees / woven cotton'], ['5212', 'Cotton-blend sarees'], ['5407', 'Synthetic sarees'],
@@ -34,6 +35,9 @@ export default function ProductForm() {
   const [gen, setGen] = useState({ sizes: 'S, M, L, XL', colors: '', fabric: '', costPrice: '', mrp: '', sellingPrice: '', gstRate: 5, lowStockThreshold: 2, openingStock: 0 });
   const [busy, setBusy] = useState(false);
   const [cats] = useLoad(() => api.get('/categories'));
+  // Ready-made product types (the starter catalogue): picking one fills category, code, HSN, GST and sizes
+  const [templates] = useLoad(() => (id ? Promise.resolve([]) : fetch('/starter-catalogue.csv').then((r) => (r.ok ? r.text() : '')).then((t) => csvToProducts(t).rows.filter((x) => x.name))), [id]);
+  const [tpl, setTpl] = useState('');
 
   useEffect(() => { if (id) api.get('/products/' + id).then(setP); }, [id]);
   if (!p) return <p className="text-stone-500">Loading…</p>;
@@ -54,6 +58,34 @@ export default function ProductForm() {
     setP({ ...p, variants: [...p.variants, ...add] });
   };
 
+  // Next design code with the template's prefix that no product uses yet, e.g. GR-1709 → GR-1710 if taken
+  const freeCode = async (code) => {
+    const m = /^(.*?)(\d+)$/.exec(code || '');
+    if (!m) return code || '';
+    const taken = new Set((await api.get('/products?includeInactive=1&q=' + encodeURIComponent(m[1]))).map((x) => String(x.designCode || '').toUpperCase()));
+    let n = Number(m[2]);
+    if (!taken.has(code.toUpperCase())) return code;
+    // taken: also step over codes that belong to other catalogue items
+    (templates || []).forEach((t) => taken.add(String(t.designCode || '').toUpperCase()));
+    while (taken.has(`${m[1]}${n}`.toUpperCase())) n++;
+    return `${m[1]}${String(n).padStart(m[2].length, '0')}`;
+  };
+  const applyTemplate = async (i) => {
+    setTpl(i);
+    const t = templates?.[Number(i)];
+    if (!t) return;
+    const g = String(t.gst || 'BAND').toUpperCase().replace('%', '');
+    const band = g === 'BAND';
+    const unit = String(t.unit || 'PCS').toUpperCase().startsWith('M') ? 'MTR' : 'PCS';
+    setP((cur) => ({ ...cur, name: t.name, category: t.category, hsnCode: t.hsnCode, gstRule: band ? 'APPAREL' : 'FIXED', unit,
+      description: t.notes || cur.description, brand: t.brand || cur.brand }));
+    setGen((cur) => ({ ...cur, sizes: t.sizes || '', colors: t.colours || '', gstRate: band ? 5 : Number(g) || 5 }));
+    const code = await freeCode(t.designCode);
+    setP((cur) => ({ ...cur, designCode: code }));
+    toast(`Filled from “${t.name}”. Add prices, check sizes and colours, then click + Add variants`);
+  };
+  const groups = (templates || []).reduce((m, t, i) => { (m[t.category] ||= []).push([i, t]); return m; }, {});
+
   const save = async () => {
     setBusy(true);
     try {
@@ -69,6 +101,18 @@ export default function ProductForm() {
         <button className="btn-ghost" onClick={() => nav('/products')}>Cancel</button>
         <button className="btn-primary" disabled={busy} onClick={save}>Save product</button>
       </>} />
+      {!id && templates?.length > 0 && (
+        <div className="card mb-4 flex flex-wrap items-end gap-3 bg-brand-50/40 p-4">
+          <Field label="Start from a template (optional)" className="min-w-[16rem] flex-1" hint="Fills category, design code, HSN, GST and sizes for common items; you add the prices">
+            <select className="input" value={tpl} onChange={(e) => applyTemplate(e.target.value)}>
+              <option value="">Choose a product type… (gents, ladies, girls, boys, baby, inners, nightwear, dhoti)</option>
+              {Object.entries(groups).map(([cat, list]) => (
+                <optgroup key={cat} label={cat}>{list.map(([i, t]) => <option key={i} value={i}>{t.name}</option>)}</optgroup>
+              ))}
+            </select>
+          </Field>
+        </div>
+      )}
       <div className="card grid gap-4 p-4 md:grid-cols-3">
         <Field label="Product name" className="md:col-span-2"><input className="input" value={p.name} onChange={set('name')} placeholder="e.g. Anarkali Kurti Set with Dupatta" /></Field>
         <Field label="Category"><input className="input" list="cats" value={p.category} onChange={set('category')} placeholder="Kurti, Saree, Lehenga…" />

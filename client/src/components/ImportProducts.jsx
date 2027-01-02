@@ -38,7 +38,7 @@ export default function ImportProducts({ onClose, onDone }) {
             <button className="btn-primary" disabled={!priced.length || busy} onClick={run}>{busy ? 'Importing…' : `Import ${priced.length} product${priced.length === 1 ? '' : 's'}`}</button></>}>
       {!result && <>
         <ol className="mb-4 list-decimal space-y-1 pl-5 text-sm text-stone-600">
-          <li>Download the <a className="font-medium text-brand-700 underline" href="/starter-catalogue.csv" download>starter catalogue</a> (82 common items: gents, ladies, kids, inners, nightwear, dhotis and sets) and open it in Excel or Google Sheets.</li>
+          <li>Download the <a className="font-medium text-brand-700 underline" href="/starter-catalogue.csv" download>starter catalogue</a> (120 common items: gents, ladies, girls, boys, baby, inners, nightwear, dhotis and sets) and open it in Excel or Google Sheets.</li>
           <li>Fill in <b>MRP</b> (and Cost, Selling price, Opening stock) for the items you sell. Edit sizes, colours and names, and delete rows you don't need. Rows without an MRP are skipped.</li>
           <li>Save as <b>CSV</b> and choose the file below. Items whose design code already exists are skipped, so you can import the same file again after pricing more rows.</li>
         </ol>

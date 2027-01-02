@@ -152,15 +152,18 @@ Tablets on the same Wi-Fi open `http://<pc-ip>:4000`. To keep it running after r
 
 ### Importing products from a spreadsheet
 * **Products → ⬆ Import** loads products from a CSV file: one row per product, with sizes and colours as lists such as `S, M, L` and `White, Navy`. The app creates a row for each size and colour, each with its own SKU and barcode.
-* The **starter catalogue** (`client/public/starter-catalogue.csv`, also downloadable from the Import window) lists 82 common items for an Indian dress shop, with HSN, GST, sizes and design codes, and the prices left blank:
+* The **starter catalogue** (`client/public/starter-catalogue.csv`, also downloadable from the Import window) lists 120 common items for an Indian dress shop, with HSN, GST, sizes and design codes, and the prices left blank:
   * gents shirts, pants, T-shirts and inners
   * dhotis, lungis, thundus and dhoti + shirt sets
   * kurtas and sherwanis
   * nighties and night dresses
   * ladies and girls' inners, kurtis, sarees and blouses
-  * girls', boys' and baby wear
+  * girls' wear: tops, T-shirts, pants, jeans, jeggings, leggings, palazzos, skirts, gowns, lehengas, sets, inners
+  * ladies' western wear: tops, shirts, jeans, jeggings, pants, skirts, dresses, co-ord sets
+  * boys' and baby wear
   * winterwear
 * Rows without an MRP are skipped, and so are design codes that already exist, so the same file can be priced and imported in batches.
+* **Start from a template** on the New product form picks any catalogue item and fills its category, a free design code, HSN, GST, sizes and colours; you add the prices.
 * The product form's size buttons now include Shirt 38–46, Waist 28–40, Inner 75–110, Bra 30–40, Nighty L–3XL, Dhoti (single or double), Kids age, Kids 16–34 and Baby.
 
 ### Barcode label studio
