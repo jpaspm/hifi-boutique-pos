@@ -1,6 +1,6 @@
 // Sales, returns, voids, customers & khata, credit notes, alterations
 import { Router } from 'express';
-import { parseBillBarcode } from '../../../shared/gst.js';
+import { cnFromScan, parseBillBarcode } from '../../../shared/gst.js';
 import { q, one, tx, TZ } from '../db.js';
 import { requireAdmin } from '../auth.js';
 import { createSale, createReturn, voidInvoice } from '../billing.js';
@@ -89,7 +89,7 @@ router.get('/credit-notes', ah(async (req, res) => {
 }));
 
 router.get('/credit-notes/:code', ah(async (req, res) => {
-  const cn = await one('SELECT * FROM credit_notes WHERE upper(code) = upper($1)', [req.params.code.trim()]);
+  const cn = await one('SELECT * FROM credit_notes WHERE upper(code) = upper($1)', [cnFromScan(req.params.code)]);
   if (!cn) return res.status(404).json({ error: 'Credit note not found' });
   res.json(cn);
 }));

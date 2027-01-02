@@ -216,3 +216,17 @@ export function parseBillBarcode(code) {
   const m = /^([12])(\d{2})(\d{2})(\d{5,})$/.exec(String(code || '').trim());
   return m ? { sale: m[1] === '1', fy: `${m[2]}-${m[3]}`, serial: m[4] } : null;
 }
+
+/**
+ * Short all-digit barcode for a credit note: CN-26-27-00001 -> 3262700001 (3 = credit note, year, serial).
+ * cnFromScan turns a scanned 3262700001 back into CN-26-27-00001; any other text is returned unchanged.
+ */
+export function cnBarcode(code) {
+  const m = /^CN-(\d{2})-(\d{2})-(\d+)$/i.exec(String(code || '').trim());
+  return m ? `3${m[1]}${m[2]}${m[3]}` : String(code || '');
+}
+export function cnFromScan(code) {
+  const t = String(code || '').trim();
+  const m = /^3(\d{2})(\d{2})(\d{5,})$/.exec(t);
+  return m ? `CN-${m[1]}-${m[2]}-${m[3]}` : t;
+}

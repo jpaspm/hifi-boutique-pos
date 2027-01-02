@@ -1,4 +1,4 @@
-import { amountInWords, billBarcode, fmtQty, hsnSummary, inr, STATES } from '@shared/gst.js';
+import { amountInWords, billBarcode, cnBarcode, fmtQty, hsnSummary, inr, STATES } from '@shared/gst.js';
 import { Barcode } from '../components/Codes.jsx';
 import { fmtDateTime, fmtDate } from '../lib/util.js';
 
@@ -91,7 +91,7 @@ export function Receipt80({ bill, s }) {
       </tbody></table>
       {bill.creditNote && (
         <><hr /><div className="c b">CREDIT NOTE: {bill.creditNote.code}</div><div className="c">Value {inr(bill.creditNote.amount)}{bill.creditNote.expires_on ? ` · valid till ${fmtDate(bill.creditNote.expires_on)}` : ''}</div>
-          <div className="c"><Barcode value={bill.creditNote.code} height={34} width={1.2} fontSize={10} /></div></>
+          <div className="c"><Barcode value={cnBarcode(bill.creditNote.code)} height={48} width={2.5} displayValue={false} /></div><div className="c" style={{ fontSize: '0.9em' }}>{bill.creditNote.code}</div></>
       )}
       {bill.alterations?.length > 0 && (
         <><hr /><div className="b">Alterations</div>{bill.alterations.map((a) => <div key={a.id}>• {a.item_desc}: {a.notes}{a.due_date ? ` — ready by ${fmtDate(a.due_date)}` : ''}</div>)}</>
@@ -312,7 +312,7 @@ export function CreditNoteSlip({ cn, s }) {
       <hr />
       <div className="c big">{inr(cn.balance ?? cn.amount)}</div>
       <div className="c">Code: <b>{cn.code}</b></div>
-      <div className="c"><Barcode value={cn.code} height={40} width={1.3} fontSize={11} /></div>
+      <div className="c"><Barcode value={cnBarcode(cn.code)} height={48} width={2.5} displayValue={false} /></div><div className="c" style={{ fontSize: '0.9em' }}>{cn.code}</div>
       <div className="c">Issued {fmtDate(cn.created_at)}{cn.expires_on ? ` · Valid till ${fmtDate(cn.expires_on)}` : ''}</div>
       <hr />
       <div className="c">Redeemable against purchases at this store. Not exchangeable for cash.</div>

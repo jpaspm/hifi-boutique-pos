@@ -1,6 +1,6 @@
 // Core billing logic: sales, returns/exchanges and voids. All totals are recomputed here —
 // the client's numbers are only a preview.
-import { computeBill, fmtQty, normQty, returnLine, round2 } from '../../shared/gst.js';
+import { cnFromScan, computeBill, fmtQty, normQty, returnLine, round2 } from '../../shared/gst.js';
 import { getSettings } from './db.js';
 import { checkAdminPin } from './auth.js';
 import { moveStock } from './stock.js';
@@ -89,6 +89,7 @@ async function applyPayments(client, { payments, due, customer, s, user, at }) {
       p.ledger = { entry_type: 'KHATA_SALE', amount: amt };
     } else if (p.mode === 'CREDIT_NOTE') {
       if (!p.reference) throw bad('Enter the credit note / voucher code');
+      p.reference = cnFromScan(p.reference); // a scanned 3262700001 = CN-26-27-00001
       const cn = (await client.query('SELECT * FROM credit_notes WHERE upper(code) = upper($1) FOR UPDATE', [p.reference])).rows[0];
       if (!cn || cn.status !== 'ACTIVE') throw bad(`Credit note ${p.reference} is not valid`);
       if (cn.expires_on && cn.expires_on < todayISO()) throw bad(`Credit note ${cn.code} expired on ${cn.expires_on}`);
