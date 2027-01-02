@@ -10,10 +10,11 @@ export default function Products() {
   const nav = useNavigate();
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('');
+  const [inactive, setInactive] = useState(false);   // admins can find switched-off products to switch them back on
   const [open, setOpen] = useState({});
   const term = useDebounced(q, 250);
   const [cats] = useLoad(() => api.get('/categories'));
-  const [rows] = useLoad(() => api.get('/products' + qs({ q: term, category })), [term, category]);
+  const [rows] = useLoad(() => api.get('/products' + qs({ q: term, category, includeInactive: inactive ? 1 : undefined })), [term, category, inactive]);
   const [live, setLive] = useState({});
   useStockStream((ch) => setLive((m) => ({ ...m, ...Object.fromEntries(ch.map((c) => [c.variantId, c.stock])) })));
 
@@ -29,6 +30,7 @@ export default function Products() {
           <option value="">All categories</option>
           {(cats || []).map((c) => <option key={c.category} value={c.category}>{c.category} ({c.products})</option>)}
         </select>
+        {isAdmin && <label className="flex items-center gap-2 px-1 text-sm text-stone-600"><input type="checkbox" checked={inactive} onChange={(e) => setInactive(e.target.checked)} /> Show inactive</label>}
       </div>
       <div className="card divide-y divide-stone-100">
         {(rows || []).map((p) => {
@@ -40,7 +42,7 @@ export default function Products() {
               <div className="flex cursor-pointer flex-wrap items-center gap-3 px-4 py-3 hover:bg-stone-50" onClick={() => setOpen({ ...open, [p.id]: !open[p.id] })}>
                 <span className="w-4 text-stone-400">{open[p.id] ? '▾' : '▸'}</span>
                 <div className="min-w-0 flex-1 basis-[75%] sm:basis-0">
-                  <div className="font-medium">{p.name}</div>
+                  <div className="font-medium">{p.name} {!p.active && <Badge color="red">Inactive</Badge>}</div>
                   <div className="text-xs text-stone-500">{p.category} · {p.designCode} · HSN {p.hsnCode} · {p.gstRule === 'APPAREL' ? 'GST by price band' : `GST ${p.variants[0]?.gstRate}%`}</div>
                 </div>
                 <div className="num text-sm">{prices.length > 1 ? `${inr(Math.min(...prices))} – ${inr(Math.max(...prices))}` : inr(prices[0])}{p.unit === 'MTR' ? ' /m' : ''}</div>
