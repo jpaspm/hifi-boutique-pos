@@ -4,6 +4,7 @@ import { api, qs } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { fmtQty, inr, useDebounced, useLoad, useStockStream } from '../lib/util.js';
 import { Badge, Empty, PageHeader } from '../components/ui.jsx';
+import ImportProducts from '../components/ImportProducts.jsx';
 
 export default function Products() {
   const { isAdmin } = useAuth();
@@ -14,7 +15,8 @@ export default function Products() {
   const [open, setOpen] = useState({});
   const term = useDebounced(q, 250);
   const [cats] = useLoad(() => api.get('/categories'));
-  const [rows] = useLoad(() => api.get('/products' + qs({ q: term, category, includeInactive: inactive ? 1 : undefined })), [term, category, inactive]);
+  const [importing, setImporting] = useState(false);
+  const [rows, reload] = useLoad(() => api.get('/products' + qs({ q: term, category, includeInactive: inactive ? 1 : undefined })), [term, category, inactive]);
   const [live, setLive] = useState({});
   useStockStream((ch) => setLive((m) => ({ ...m, ...Object.fromEntries(ch.map((c) => [c.variantId, c.stock])) })));
 
@@ -23,7 +25,11 @@ export default function Products() {
   return (
     <div>
       <PageHeader title="Products" sub="Parent products with size / colour variants"
-        actions={isAdmin && <Link className="btn-primary" to="/products/new">+ New product</Link>} />
+        actions={isAdmin && <>
+          <button className="btn-ghost" onClick={() => setImporting(true)}>⬆ Import</button>
+          <Link className="btn-primary" to="/products/new">+ New product</Link>
+        </>} />
+      {importing && <ImportProducts onClose={() => setImporting(false)} onDone={reload} />}
       <div className="mb-3 flex flex-wrap gap-2">
         <input className="input max-w-sm" placeholder="Search name, design code, SKU or barcode" value={q} onChange={(e) => setQ(e.target.value)} />
         <select className="input sm:w-48" value={category} onChange={(e) => setCategory(e.target.value)}>

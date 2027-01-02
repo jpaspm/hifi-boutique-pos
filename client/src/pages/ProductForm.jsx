@@ -12,7 +12,15 @@ const HSN = [
   ['6217', 'Clothing accessories'], ['4202', 'Handbags, potlis, clutches'], ['6403', 'Leather footwear (juttis)'], ['6404', 'Textile footwear'],
   ['7117', 'Imitation jewellery'], ['7018', 'Glass bangles'], ['9615', 'Hair accessories'],
 ];
-const SIZE_PRESETS = [['XS–XXL', 'XS, S, M, L, XL, XXL'], ['S–XL', 'S, M, L, XL'], ['Free Size', 'Free Size'], ['Blouse 32–42', '32, 34, 36, 38, 40, 42'], ['Kids', '2-3Y, 4-5Y, 6-7Y, 8-9Y'], ['Footwear', '4, 5, 6, 7, 8, 9']];
+// One-click size lists for an Indian dress shop (the list can still be edited after clicking)
+const SIZE_PRESETS = [
+  ['XS–XXL', 'XS, S, M, L, XL, XXL'], ['S–XL', 'S, M, L, XL'], ['S–3XL', 'S, M, L, XL, XXL, 3XL'], ['Free Size', 'Free Size'],
+  ['Shirt 38–46', '38, 40, 42, 44, 46'], ['Waist 28–40', '28, 30, 32, 34, 36, 38, 40'],
+  ['Inner 75–110', '75, 80, 85, 90, 95, 100, 105, 110'], ['Bra 30–40', '30, 32, 34, 36, 38, 40'], ['Nighty L–3XL', 'L, XL, XXL, 3XL'],
+  ['Blouse 32–42', '32, 34, 36, 38, 40, 42'], ['Dhoti', 'Single (2m), Double (4m)'],
+  ['Kids age', '1-2Y, 2-3Y, 3-4Y, 4-5Y, 6-7Y, 8-9Y, 10-11Y, 12-13Y'], ['Kids 16–34', '16, 18, 20, 22, 24, 26, 28, 30, 32, 34'],
+  ['Baby', '0-3M, 3-6M, 6-12M, 12-18M'], ['Footwear', '4, 5, 6, 7, 8, 9, 10'],
+];
 const SLABS = [0, 3, 5, 12, 18, 28, 40];
 
 const blank = { name: '', category: '', brand: '', designCode: '', hsnCode: '', gstRule: 'APPAREL', unit: 'PCS', description: '', active: true, variants: [] };

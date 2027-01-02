@@ -148,6 +148,65 @@ router.post('/products', requireAdmin, ah(async (req, res) => {
   res.json({ id });
 }));
 
+// ---------------------------------------------------------------- import from a spreadsheet (CSV)
+// One row per product; sizes and colours are lists, expanded into one variant per size and colour.
+// Rows without an MRP are skipped, and a design code that already exists is skipped, so the same file
+// can be priced and imported in batches.
+const list = (v) => String(v ?? '').split(/[,;|]/).map((x) => x.trim()).filter(Boolean);
+const num = (v) => (String(v ?? '').trim() === '' ? null : Number(String(v).replace(/[₹,\s]/g, '')));
+
+router.post('/products/import', requireAdmin, ah(async (req, res) => {
+  const rows = Array.isArray(req.body.rows) ? req.body.rows : [];
+  if (!rows.length) throw bad('The file has no product rows');
+  if (rows.length > 1000) throw bad('Import at most 1,000 rows at a time');
+  const existing = new Set((await q("SELECT lower(design_code) AS d FROM products WHERE design_code IS NOT NULL")).rows.map((r) => r.d));
+  const results = [];
+  const allChanges = [];
+  for (const [i, r] of rows.entries()) {
+    const row = i + 2; // spreadsheet row number (row 1 = headings)
+    const name = String(r.name || '').trim();
+    const code = String(r.designCode || '').trim();
+    try {
+      if (!name) { results.push({ row, status: 'skipped', message: 'No product name' }); continue; }
+      const mrp = num(r.mrp);
+      if (!(mrp > 0)) { results.push({ row, name, status: 'skipped', message: 'No MRP yet' }); continue; }
+      if (code && existing.has(code.toLowerCase())) { results.push({ row, name, status: 'skipped', message: `Design code ${code} already exists` }); continue; }
+      if (!r.category || !r.hsnCode) throw bad('Category and HSN code are required');
+      const method = String(r.gst || 'BAND').trim().toUpperCase().replace('%', '');
+      const band = method === 'BAND' || method === 'APPAREL';
+      const gstRate = band ? 5 : Number(method);
+      if (!band && ![0, 3, 5, 12, 18, 28, 40].includes(gstRate)) throw bad(`GST must be BAND or one of 0, 3, 5, 18 (got "${r.gst}")`);
+      const unit = String(r.unit || 'PCS').trim().toUpperCase().startsWith('M') ? 'MTR' : 'PCS';
+      const sizes = unit === 'MTR' ? [null] : (list(r.sizes).length ? list(r.sizes) : [null]);
+      const colours = list(r.colours).length ? list(r.colours) : [null];
+      const sp = num(r.sellingPrice);
+      const variants = [];
+      for (const color of colours) for (const size of sizes) {
+        variants.push({ size, color, costPrice: num(r.costPrice) || 0, mrp, sellingPrice: sp ?? mrp, gstRate,
+          openingStock: num(r.openingStock) || 0, lowStockThreshold: num(r.lowStock) ?? 2 });
+      }
+      const { changes } = await tx(async (c) => {
+        const p = (await c.query(
+          `INSERT INTO products (name, category, brand, design_code, hsn_code, gst_rule, unit, description)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+          [name, String(r.category).trim(), String(r.brand || '').trim() || null, code || null, String(r.hsnCode).trim(),
+            band ? 'APPAREL' : 'FIXED', unit, String(r.notes || '').trim() || null])).rows[0];
+        const changes = await upsertVariants(c, req.user.id, p, variants);
+        await audit(c, req.user.id, 'PRODUCT_IMPORT', 'product', p.id, { name, variants: variants.length, row });
+        return { changes };
+      });
+      if (code) existing.add(code.toLowerCase());
+      allChanges.push(...changes);
+      results.push({ row, name, status: 'created', message: `${variants.length} size/colour row${variants.length === 1 ? '' : 's'}` });
+    } catch (e) {
+      results.push({ row, name, status: 'error', message: e.message });
+    }
+  }
+  if (allChanges.length) broadcastStock(allChanges);
+  const count = (s) => results.filter((x) => x.status === s).length;
+  res.json({ created: count('created'), skipped: count('skipped'), errors: count('error'), results });
+}));
+
 router.put('/products/:id', requireAdmin, ah(async (req, res) => {
   const b = req.body;
   const changes = await tx(async (c) => {

@@ -150,6 +150,19 @@ Tablets on the same Wi-Fi open `http://<pc-ip>:4000`. To keep it running after r
 * Bills use a bold sans-serif font in pure black, which prints much darker on thermal paper than the old typewriter font. The emoji has been removed, because thermal printers can't print it.
 * In the Chrome print dialog, keep the printer's own paper size (for example 72mm × 3276mm), and use **Scale: Default** (not "Fit to page") and **Margins: None**.
 
+### Importing products from a spreadsheet
+* **Products → ⬆ Import** loads products from a CSV file: one row per product, with sizes and colours as lists such as `S, M, L` and `White, Navy`. The app creates a row for each size and colour, each with its own SKU and barcode.
+* The **starter catalogue** (`client/public/starter-catalogue.csv`, also downloadable from the Import window) lists 82 common items for an Indian dress shop, with HSN, GST, sizes and design codes, and the prices left blank:
+  * gents shirts, pants, T-shirts and inners
+  * dhotis, lungis, thundus and dhoti + shirt sets
+  * kurtas and sherwanis
+  * nighties and night dresses
+  * ladies and girls' inners, kurtis, sarees and blouses
+  * girls', boys' and baby wear
+  * winterwear
+* Rows without an MRP are skipped, and so are design codes that already exist, so the same file can be priced and imported in batches.
+* The product form's size buttons now include Shirt 38–46, Waist 28–40, Inner 75–110, Bra 30–40, Nighty L–3XL, Dhoti (single or double), Kids age, Kids 16–34 and Baby.
+
 ### Barcode label studio
 * Queue any items, set the number of copies (or "copies = stock in hand") and print.
 * **Two tag layouts:** *Garment* (store name, product, size and colour, barcode, MRP) and *Jewellery / small* (design code, barcode, number, MRP) for jewellery and accessories, with presets for 30 × 15, 25 × 12, 2-up and 38 × 25 hang cards, and a **Print sideways** option for long narrow tags.
