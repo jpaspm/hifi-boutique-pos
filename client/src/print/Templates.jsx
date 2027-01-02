@@ -1,4 +1,4 @@
-import { amountInWords, fmtQty, hsnSummary, inr, STATES } from '@shared/gst.js';
+import { amountInWords, billBarcode, fmtQty, hsnSummary, inr, STATES } from '@shared/gst.js';
 import { Barcode } from '../components/Codes.jsx';
 import { fmtDateTime, fmtDate } from '../lib/util.js';
 
@@ -97,7 +97,9 @@ export function Receipt80({ bill, s }) {
         <><hr /><div className="b">Alterations</div>{bill.alterations.map((a) => <div key={a.id}>• {a.item_desc}: {a.notes}{a.due_date ? ` — ready by ${fmtDate(a.due_date)}` : ''}</div>)}</>
       )}
       <hr />
-      <div className="c"><Barcode value={bill.invoice_no.replace(/\//g, '-')} height={34} width={1.1} fontSize={10} /></div>
+      {/* short all-digit code with wide bars: thermal printers print it cleanly and scanners read it first time */}
+      <div className="c"><Barcode value={billBarcode(bill.invoice_no, bill.doc_type)} height={48} width={2.5} displayValue={false} /></div>
+      <div className="c" style={{ fontSize: '0.9em' }}>{bill.invoice_no}</div>
       {s.receiptFooter && <div className="c" style={{ marginTop: 4 }}>{s.receiptFooter}</div>}
       <div className="c" style={{ marginTop: 4 }}>Thank you! Visit again</div>
     </div>

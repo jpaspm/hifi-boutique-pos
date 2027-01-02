@@ -201,3 +201,18 @@ export function amountInWords(num) {
   if (n) parts.push(three(n));
   return 'Rupees ' + parts.join(' ') + ' Only';
 }
+
+/**
+ * Short all-digit barcode for a bill, so it prints with wide bars on a thermal receipt and scans reliably.
+ * INV/26-27/00001 (sale) -> 1262700001; a return or exchange SR/26-27/00007 -> 2262700007.
+ * Format: type digit (1 sale, 2 return/exchange) + financial year digits + serial.
+ */
+export function billBarcode(invoiceNo, docType) {
+  const m = /\/(\d{2})-(\d{2})\/(\d+)$/.exec(String(invoiceNo || ''));
+  if (!m) return String(invoiceNo || '').replace(/\//g, '-');
+  return `${docType === 'SALE' ? 1 : 2}${m[1]}${m[2]}${m[3]}`;
+}
+export function parseBillBarcode(code) {
+  const m = /^([12])(\d{2})(\d{2})(\d{5,})$/.exec(String(code || '').trim());
+  return m ? { sale: m[1] === '1', fy: `${m[2]}-${m[3]}`, serial: m[4] } : null;
+}

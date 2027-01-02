@@ -1,5 +1,6 @@
 // Sales, returns, voids, customers & khata, credit notes, alterations
 import { Router } from 'express';
+import { parseBillBarcode } from '../../../shared/gst.js';
 import { q, one, tx, TZ } from '../db.js';
 import { requireAdmin } from '../auth.js';
 import { createSale, createReturn, voidInvoice } from '../billing.js';
@@ -38,10 +39,13 @@ router.get('/sales', ah(async (req, res) => {
 router.get('/sales/lookup', ah(async (req, res) => {
   const term = String(req.query.q || '').trim();
   if (!term) return res.json([]);
+  // The receipt barcode is all digits (see billBarcode): 1262700001 = sale 26-27 no. 00001
+  const bc = parseBillBarcode(term);
   const { rows } = await q(
     `SELECT id, invoice_no, doc_type, created_at, customer_name, customer_phone, grand_total, status FROM invoices
       WHERE upper(invoice_no) = upper($1) OR customer_phone = $1 OR upper(replace(invoice_no, '/', '-')) = upper($1)
-      ORDER BY created_at DESC LIMIT 50`, [term]);
+         OR ($2::text IS NOT NULL AND invoice_no LIKE '%/' || $2 || '/' || $3 AND (doc_type = 'SALE') = $4)
+      ORDER BY created_at DESC LIMIT 50`, [term, bc?.fy ?? null, bc?.serial ?? null, bc?.sale ?? false]);
   res.json(rows);
 }));
 
